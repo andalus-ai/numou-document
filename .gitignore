@@ -1,0 +1,28 @@
+# Maven and Java build outputs
+**/target/
+*.class
+*.jar
+*.war
+*.ear
+
+# Maven local repository and release state
+.m2/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.nextUpdate
+release.properties
+dependency-reduced-pom.xml
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Logs, temporary files, and local configuration
+*.log
+*.tmp
+*.swp
+.env
+.env.*
+.DS_Store
