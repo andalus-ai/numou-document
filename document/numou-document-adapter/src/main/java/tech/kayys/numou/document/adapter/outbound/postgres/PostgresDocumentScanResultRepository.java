@@ -24,7 +24,7 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
                   AND document_version_id = :versionId
                   AND status = 'PROCESSING'
                   AND lease_token = :leaseToken
-                  AND lease_until > CURRENT_TIMESTAMP
+                  AND lease_until > clock_timestamp()
                 FOR UPDATE
             )
             INSERT INTO document_version_scan_results (
