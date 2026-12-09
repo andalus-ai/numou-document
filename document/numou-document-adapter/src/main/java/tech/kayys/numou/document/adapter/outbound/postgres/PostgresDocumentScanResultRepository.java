@@ -5,6 +5,10 @@ import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import tech.kayys.numou.accounting.domain.document.DocumentScanResult;
 import tech.kayys.numou.accounting.domain.document.DocumentScanStatus;
+import tech.kayys.numou.accounting.domain.document.DocumentId;
+import tech.kayys.numou.accounting.domain.document.DocumentVersionId;
+
+import java.util.Optional;
 import tech.kayys.numou.document.application.port.DocumentScanResultRepository;
 
 @ApplicationScoped
@@ -35,6 +39,27 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
                             .chain(session -> session.persist(created))
                             .replaceWith(true);
                 });
+    }
+
+    @Override
+    public Uni<Optional<DocumentScanResult>> findByVersion(
+            String tenantId, DocumentId documentId, DocumentVersionId versionId) {
+        var tenantUuid = PostgresDocumentRepository.parseUuid(tenantId, "tenantId");
+        var documentUuid = PostgresDocumentRepository.parseUuid(documentId.value(), "documentId");
+        var versionUuid = PostgresDocumentRepository.parseUuid(versionId.value(), "documentVersionId");
+        return DocumentScanResultEntity.<DocumentScanResultEntity>find(
+                        "tenantId = ?1 and documentId = ?2 and documentVersionId = ?3",
+                        tenantUuid, documentUuid, versionUuid)
+                .firstResult()
+                .map(entity -> entity == null ? Optional.empty() : Optional.of(toDomain(entity)));
+    }
+
+    private static DocumentScanResult toDomain(DocumentScanResultEntity entity) {
+        return new DocumentScanResult(
+                DocumentId.of(entity.documentId.toString()),
+                DocumentVersionId.of(entity.documentVersionId.toString()),
+                DocumentScanStatus.valueOf(entity.scanStatus), entity.scanner,
+                entity.signatureVersion, entity.failureCode, entity.scannedAt);
     }
 
     private static boolean canReplace(DocumentScanResultEntity existing, DocumentScanResult incoming) {

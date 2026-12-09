@@ -70,3 +70,20 @@ Feedback event consumer are still pending. Therefore scan orchestration is
 implemented, but end-to-end malware scanning is not yet operational. A host
 must not expose an attachment until it has consumed a trusted CLEAN result for
 the exact tenant, document ID, and document version ID.
+
+## Trusted download providers
+
+The PostgreSQL scan-result adapter now reads verdicts by the full
+`tenant_id + document_id + document_version_id` key. The S3-compatible storage
+adapter creates a presigned GET URL only when the supplied storage key belongs
+to the requested tenant. Download URLs are limited to five minutes and request
+attachment disposition. Local storage intentionally retains the fail-closed
+default until an authenticated local download endpoint is implemented.
+
+This adapter depends on migration
+`V7__document_version_scan_state.sql` from M2 (PR #2), which creates
+`document_version_scan_results` with a composite tenant/document/version key
+and referential integrity to the immutable document version. Merge/deploy M2
+before enabling the M3/M4 download flow. The current CI workflow still does not
+compile the Quarkus adapter, so provider-level integration verification remains
+a release prerequisite.

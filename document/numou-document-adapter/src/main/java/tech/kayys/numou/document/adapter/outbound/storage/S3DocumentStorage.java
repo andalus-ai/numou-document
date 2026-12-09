@@ -20,6 +20,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import tech.kayys.numou.document.application.port.DocumentStoragePort;
 
 import java.io.IOException;
@@ -114,6 +116,20 @@ public class S3DocumentStorage implements DocumentStoragePort {
     }
 
     @Override
+    public Uni<DownloadTarget> createDownloadTarget(DownloadTargetRequest request) {
+        Objects.requireNonNull(request, "request cannot be null");
+        return Uni.createFrom().item(() -> createDownloadTargetBlocking(request))
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+
+    @Override
+    public Uni<DownloadTarget> createDownloadTarget(DownloadTargetRequest request) {
+        Objects.requireNonNull(request, "request cannot be null");
+        return Uni.createFrom().item(() -> createDownloadTargetBlocking(request))
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+
+    @Override
     public Uni<StoredDocument> inspect(String storageKey) {
         return Uni.createFrom().item(() -> inspectBlocking(storageKey))
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
@@ -162,6 +178,58 @@ public class S3DocumentStorage implements DocumentStoragePort {
                 expiresAt,
                 Map.of("Content-Type", request.contentType(), "If-None-Match", "*")
         );
+    }
+
+    private DownloadTarget createDownloadTargetBlocking(DownloadTargetRequest request) {
+        var tenantId = UUID.fromString(requireText(request.tenantId(), "tenantId"));
+        var key = validateKey(request.storageKey());
+        var keyTenant = key.substring(0, key.indexOf('/'));
+        if (!tenantId.toString().equals(keyTenant)) {
+            throw new SecurityException("Document storage key does not belong to the requested tenant");
+        }
+        requireText(request.documentId(), "documentId");
+        requireText(request.documentVersionId(), "documentVersionId");
+        var expiresAt = Objects.requireNonNull(request.expiresAt(), "expiresAt cannot be null");
+        var duration = Duration.between(Instant.now(), expiresAt);
+        if (duration.isNegative() || duration.isZero() || duration.compareTo(Duration.ofMinutes(5)) > 0) {
+            throw new IllegalArgumentException("Download target expiry must be within the next five minutes");
+        }
+        var getRequest = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(key)
+                .responseContentDisposition("attachment")
+                .build();
+        var presigned = presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(duration)
+                .getObjectRequest(getRequest)
+                .build());
+        return new DownloadTarget(presigned.url().toString(), expiresAt, Map.of());
+    }
+
+    private DownloadTarget createDownloadTargetBlocking(DownloadTargetRequest request) {
+        var tenantId = UUID.fromString(requireText(request.tenantId(), "tenantId"));
+        var key = validateKey(request.storageKey());
+        var keyTenant = key.substring(0, key.indexOf('/'));
+        if (!tenantId.toString().equals(keyTenant)) {
+            throw new SecurityException("Document storage key does not belong to the requested tenant");
+        }
+        requireText(request.documentId(), "documentId");
+        requireText(request.documentVersionId(), "documentVersionId");
+        var expiresAt = Objects.requireNonNull(request.expiresAt(), "expiresAt cannot be null");
+        var duration = Duration.between(Instant.now(), expiresAt);
+        if (duration.isNegative() || duration.isZero() || duration.compareTo(Duration.ofMinutes(5)) > 0) {
+            throw new IllegalArgumentException("Download target expiry must be within the next five minutes");
+        }
+        var getRequest = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(key)
+                .responseContentDisposition("attachment")
+                .build();
+        var presigned = presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(duration)
+                .getObjectRequest(getRequest)
+                .build());
+        return new DownloadTarget(presigned.url().toString(), expiresAt, Map.of());
     }
 
     private StoredDocument inspectBlocking(String storageKey) {
