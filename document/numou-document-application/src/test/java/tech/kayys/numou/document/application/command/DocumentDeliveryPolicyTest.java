@@ -55,10 +55,10 @@ class DocumentDeliveryPolicyTest {
     void archived_and_deleted_documents_are_rejected() {
         var clean = new DocumentScanResult(DOCUMENT_ID, VERSION_ID, DocumentScanStatus.CLEAN,
                 "test-scanner", "sig-1", null, NOW);
-        var archived = Document.reconstitute(DOCUMENT_ID, DocumentType.OTHER, DocumentClassification.INTERNAL,
-                DocumentStatus.ARCHIVED, DocumentMetadata.empty(), DOCUMENT.versions());
-        var deleted = Document.reconstitute(DOCUMENT_ID, DocumentType.OTHER, DocumentClassification.INTERNAL,
-                DocumentStatus.DELETED, DocumentMetadata.empty(), DOCUMENT.versions());
+        var archived = Document.reconstitute(DOCUMENT_ID, DocumentType.GENERAL, DocumentClassification.INTERNAL,
+                DocumentStatus.ARCHIVED, DocumentMetadata.of("test.pdf", "application/pdf", 12), DOCUMENT.versions());
+        var deleted = Document.reconstitute(DOCUMENT_ID, DocumentType.GENERAL, DocumentClassification.INTERNAL,
+                DocumentStatus.DELETED, DocumentMetadata.of("test.pdf", "application/pdf", 12), DOCUMENT.versions());
         assertThrows(IllegalStateException.class,
                 () -> DocumentDeliveryPolicy.requireSafeToServe(archived, VERSION_ID, clean));
         assertThrows(IllegalStateException.class,
