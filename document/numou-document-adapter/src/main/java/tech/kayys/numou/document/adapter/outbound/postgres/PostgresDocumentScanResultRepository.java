@@ -24,6 +24,7 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
                   AND document_version_id = :versionId
                   AND status = 'PROCESSING'
                   AND lease_token = :leaseToken
+                  AND lease_until > CURRENT_TIMESTAMP
                 FOR UPDATE
             )
             INSERT INTO document_version_scan_results (
@@ -80,9 +81,9 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
     }
 
     /**
-     * The job row is locked and its lease token checked in the same SQL statement
-     * as the verdict write. A worker whose lease expired or was reclaimed cannot
-     * persist CLEAN/INFECTED, even if its scanner call finishes late.
+     * The job row is locked and its unexpired lease token checked in the same
+     * SQL statement as the verdict write. An expired or reclaimed worker cannot
+     * persist CLEAN/INFECTED after a slow scanner call completes.
      */
     @Override
     public Uni<Boolean> record(
@@ -139,7 +140,6 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
         if (current == DocumentScanStatus.PENDING) {
             return true;
         }
-        // FAILED is retryable, but stale/equal worker results cannot overwrite newer evidence.
         return existing.scannedAt != null && incoming.scannedAt().isAfter(existing.scannedAt);
     }
 
