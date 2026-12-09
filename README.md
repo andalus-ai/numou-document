@@ -34,3 +34,12 @@ The Quarkus adapter is intentionally excluded from the green baseline until Iden
 - Storage keys and tenant ownership must be resolved server-side; upload metadata is not a security decision.
 - Production storage must use the configured S3-compatible provider; local filesystem storage is for development and tests only.
 - Outbox delivery is at-least-once. Consumers deduplicate by event ID.
+
+## Malware scan operations
+
+Document version scan jobs are durable and automatically enqueued in the same
+transaction as each immutable version. The adapter worker claims jobs with
+`FOR UPDATE SKIP LOCKED`, leases each claim with a fencing token, limits
+parallel scans, retries failures with capped exponential backoff, and moves
+exhausted jobs to `DEAD`. The default scanner intentionally fails closed;
+a real scanner provider is still required before production content delivery.
