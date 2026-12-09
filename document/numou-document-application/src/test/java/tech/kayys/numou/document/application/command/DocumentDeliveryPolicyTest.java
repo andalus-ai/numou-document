@@ -14,8 +14,8 @@ class DocumentDeliveryPolicyTest {
     private static final DocumentId DOCUMENT_ID = DocumentId.generate();
     private static final DocumentVersionId VERSION_ID = DocumentVersionId.generate();
     private static final Document DOCUMENT = Document.reconstitute(
-            DOCUMENT_ID, DocumentType.OTHER, DocumentClassification.INTERNAL, DocumentStatus.ACTIVE,
-            DocumentMetadata.empty(), List.of(new DocumentVersion(VERSION_ID, 1, "a".repeat(64),
+            DOCUMENT_ID, DocumentType.GENERAL, DocumentClassification.INTERNAL, DocumentStatus.ACTIVE,
+            DocumentMetadata.of("test.pdf", "application/pdf", 12), List.of(new DocumentVersion(VERSION_ID, 1, "a".repeat(64),
                     "tenant/document/version", NOW)));
 
     @Test
