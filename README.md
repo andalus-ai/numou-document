@@ -34,3 +34,20 @@ The Quarkus adapter is intentionally excluded from the green baseline until Iden
 - Storage keys and tenant ownership must be resolved server-side; upload metadata is not a security decision.
 - Production storage must use the configured S3-compatible provider; local filesystem storage is for development and tests only.
 - Outbox delivery is at-least-once. Consumers deduplicate by event ID.
+
+## Trusted document delivery
+
+The application layer exposes `DownloadDocumentHandler` as the only supported
+path for issuing a download capability. It requires tenant-scoped
+`document:download` authorization, resolves the document and immutable version
+from the tenant repository, and then requires a persisted `CLEAN` verdict for
+the exact tenant/document/version tuple before asking storage for a short-lived
+download URL. Archived and deleted documents are not downloadable. The raw
+storage key is never returned to the caller.
+
+The scan-result lookup and storage download operations have fail-closed default
+implementations. A provider must explicitly implement both before downloads
+can succeed; a missing implementation, absent verdict, `PENDING`, `FAILED`,
+`INFECTED`, or mismatched verdict cannot issue a URL. Signed download URLs
+expire after five minutes. Provider adapters must enforce tenant-scoped key
+resolution and honor the requested expiry.
