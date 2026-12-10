@@ -17,23 +17,19 @@ import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 
-/**
- * ClamAV clamd INSTREAM adapter. Content is streamed from the configured
- * document store to clamd in bounded chunks; the complete object is never
- * buffered in memory. The actual digest is verified before a verdict is
- * returned to the application.
- */
 @ApplicationScoped
 public class ClamAvDocumentScanner implements DocumentScanner {
     private static final int CHUNK_SIZE = 64 * 1024;
     private static final int MAX_RESPONSE_BYTES = 4096;
+    private static final String CLEAN_RESPONSE = "stream: OK";
+    private static final String RESPONSE_PREFIX = "stream: ";
+    private static final String FOUND_SUFFIX = " FOUND";
 
     private final DocumentStorage storage;
     private final DomainClock clock;
@@ -83,7 +79,8 @@ public class ClamAvDocumentScanner implements DocumentScanner {
             }
             try (DocumentStorage.StoredObject object = stored.get();
                  Socket socket = new Socket()) {
-                if (object.metadata().contentLength() > maximumBytes) {
+                long declaredSize = object.metadata().contentLength();
+                if (declaredSize < 0 || declaredSize > maximumBytes) {
                     return failed("DOCUMENT_EXCEEDS_SCAN_LIMIT", scannedAt);
                 }
                 socket.connect(new InetSocketAddress(host, port), connectTimeoutMillis);
@@ -97,7 +94,7 @@ public class ClamAvDocumentScanner implements DocumentScanner {
                     long total = 0;
                     int read;
                     while ((read = source.read(buffer)) != -1) {
-                        total += read;
+                        total = Math.addExact(total, read);
                         if (total > maximumBytes) {
                             return failed("DOCUMENT_EXCEEDS_SCAN_LIMIT", scannedAt);
                         }
@@ -108,6 +105,9 @@ public class ClamAvDocumentScanner implements DocumentScanner {
                     output.writeInt(0);
                     output.flush();
 
+                    if (total != declaredSize) {
+                        return failed("STORAGE_SIZE_MISMATCH", scannedAt);
+                    }
                     String actualSha256 = HexFormat.of().formatHex(digest.digest());
                     if (!actualSha256.equalsIgnoreCase(request.sha256())) {
                         return failed("DOCUMENT_SHA256_MISMATCH", scannedAt);
@@ -116,16 +116,21 @@ public class ClamAvDocumentScanner implements DocumentScanner {
                             && !actualSha256.equalsIgnoreCase(object.metadata().sha256().get())) {
                         return failed("STORAGE_SHA256_MISMATCH", scannedAt);
                     }
+
                     String response = readResponse(input);
-                    if (response.endsWith(": OK")) {
+                    if (CLEAN_RESPONSE.equals(response)) {
                         return new ScanVerdict(Outcome.CLEAN, "clamav", null, null, scannedAt);
                     }
-                    if (response.endsWith(" FOUND")) {
+                    if (response.startsWith(RESPONSE_PREFIX)
+                            && response.endsWith(FOUND_SUFFIX)
+                            && response.length() > RESPONSE_PREFIX.length() + FOUND_SUFFIX.length()) {
                         return new ScanVerdict(Outcome.INFECTED, "clamav", null, null, scannedAt);
                     }
                     return failed("CLAMAV_PROTOCOL_ERROR", scannedAt);
                 }
             }
+        } catch (ClamAvProtocolException failure) {
+            return failed("CLAMAV_PROTOCOL_ERROR", scannedAt);
         } catch (IOException | IllegalArgumentException failure) {
             return failed("CLAMAV_UNAVAILABLE", scannedAt);
         }
@@ -145,13 +150,15 @@ public class ClamAvDocumentScanner implements DocumentScanner {
         int length = 0;
         while (length < response.length) {
             int next = input.read();
-            if (next == -1 || next == 0) break;
+            if (next == -1) {
+                throw new ClamAvProtocolException("ClamAV closed the connection before terminating its response");
+            }
+            if (next == 0) {
+                return new String(response, 0, length, StandardCharsets.US_ASCII).trim();
+            }
             response[length++] = (byte) next;
         }
-        if (length == response.length) {
-            throw new IOException("ClamAV response exceeded configured protocol limit");
-        }
-        return new String(response, 0, length, StandardCharsets.US_ASCII).trim();
+        throw new ClamAvProtocolException("ClamAV response exceeded configured protocol limit");
     }
 
     private ScanVerdict failed(String code, Instant scannedAt) {
@@ -163,6 +170,12 @@ public class ClamAvDocumentScanner implements DocumentScanner {
             return MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("JVM does not provide SHA-256", impossible);
+        }
+    }
+
+    private static final class ClamAvProtocolException extends IOException {
+        private ClamAvProtocolException(String message) {
+            super(message);
         }
     }
 }

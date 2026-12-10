@@ -27,8 +27,8 @@ class ClamAvDocumentScannerTest {
     void clean_response_is_returned_only_after_digest_matches() throws Exception {
         byte[] content = "document payload".getBytes(StandardCharsets.UTF_8);
         String digest = sha256(content);
-        try (ServerSocket server = clamd("stream: OK")) {
-            var scanner = scanner(storage(content, digest), server.getLocalPort());
+        try (ServerSocket server = clamd("stream: OK", true)) {
+            var scanner = scanner(storage(content, digest, content.length), server.getLocalPort());
             var verdict = scanner.scan(request(digest)).await().atMost(Duration.ofSeconds(5));
             assertEquals(DocumentScanner.Outcome.CLEAN, verdict.outcome());
         }
@@ -37,8 +37,8 @@ class ClamAvDocumentScannerTest {
     @Test
     void digest_mismatch_fails_closed_even_when_clamd_says_clean() throws Exception {
         byte[] content = "tampered document".getBytes(StandardCharsets.UTF_8);
-        try (ServerSocket server = clamd("stream: OK")) {
-            var scanner = scanner(storage(content, sha256(content)), server.getLocalPort());
+        try (ServerSocket server = clamd("stream: OK", true)) {
+            var scanner = scanner(storage(content, sha256(content), content.length), server.getLocalPort());
             var verdict = scanner.scan(request("0".repeat(64))).await().atMost(Duration.ofSeconds(5));
             assertEquals(DocumentScanner.Outcome.FAILED, verdict.outcome());
             assertEquals("DOCUMENT_SHA256_MISMATCH", verdict.failureCode());
@@ -49,10 +49,46 @@ class ClamAvDocumentScannerTest {
     void found_response_is_infected() throws Exception {
         byte[] content = "eicar-like test fixture".getBytes(StandardCharsets.UTF_8);
         String digest = sha256(content);
-        try (ServerSocket server = clamd("stream: Test-Signature FOUND")) {
-            var scanner = scanner(storage(content, digest), server.getLocalPort());
+        try (ServerSocket server = clamd("stream: Test-Signature FOUND", true)) {
+            var scanner = scanner(storage(content, digest, content.length), server.getLocalPort());
             var verdict = scanner.scan(request(digest)).await().atMost(Duration.ofSeconds(5));
             assertEquals(DocumentScanner.Outcome.INFECTED, verdict.outcome());
+        }
+    }
+
+    @Test
+    void unterminated_clean_response_fails_closed() throws Exception {
+        byte[] content = "document payload".getBytes(StandardCharsets.UTF_8);
+        String digest = sha256(content);
+        try (ServerSocket server = clamd("stream: OK", false)) {
+            var scanner = scanner(storage(content, digest, content.length), server.getLocalPort());
+            var verdict = scanner.scan(request(digest)).await().atMost(Duration.ofSeconds(5));
+            assertEquals(DocumentScanner.Outcome.FAILED, verdict.outcome());
+            assertEquals("CLAMAV_PROTOCOL_ERROR", verdict.failureCode());
+        }
+    }
+
+    @Test
+    void unexpected_response_prefix_cannot_be_accepted_as_clean() throws Exception {
+        byte[] content = "document payload".getBytes(StandardCharsets.UTF_8);
+        String digest = sha256(content);
+        try (ServerSocket server = clamd("unexpected: OK", true)) {
+            var scanner = scanner(storage(content, digest, content.length), server.getLocalPort());
+            var verdict = scanner.scan(request(digest)).await().atMost(Duration.ofSeconds(5));
+            assertEquals(DocumentScanner.Outcome.FAILED, verdict.outcome());
+            assertEquals("CLAMAV_PROTOCOL_ERROR", verdict.failureCode());
+        }
+    }
+
+    @Test
+    void storage_length_mismatch_fails_closed() throws Exception {
+        byte[] content = "document payload".getBytes(StandardCharsets.UTF_8);
+        String digest = sha256(content);
+        try (ServerSocket server = clamd("stream: OK", true)) {
+            var scanner = scanner(storage(content, digest, content.length + 1L), server.getLocalPort());
+            var verdict = scanner.scan(request(digest)).await().atMost(Duration.ofSeconds(5));
+            assertEquals(DocumentScanner.Outcome.FAILED, verdict.outcome());
+            assertEquals("STORAGE_SIZE_MISMATCH", verdict.failureCode());
         }
     }
 
@@ -67,7 +103,7 @@ class ClamAvDocumentScannerTest {
                 "objects/document-1/version-1", digest);
     }
 
-    private static DocumentStorage storage(byte[] bytes, String storedDigest) {
+    private static DocumentStorage storage(byte[] bytes, String storedDigest, long declaredSize) {
         return new DocumentStorage() {
             private final StorageKey key = new StorageKey("tenant-1", "objects/document-1/version-1");
 
@@ -82,7 +118,7 @@ class ClamAvDocumentScannerTest {
                 if (!key.tenantId().equals(requested.tenantId()) || !key.objectId().equals(requested.objectId())) {
                     return Optional.empty();
                 }
-                var metadata = new StoredObjectMetadata(key, bytes.length, "application/octet-stream",
+                var metadata = new StoredObjectMetadata(key, declaredSize, "application/octet-stream",
                         storedDigest, Instant.EPOCH, null);
                 return Optional.of(new StoredObject() {
                     @Override public StoredObjectMetadata metadata() { return metadata; }
@@ -96,7 +132,7 @@ class ClamAvDocumentScannerTest {
         };
     }
 
-    private static ServerSocket clamd(String response) throws IOException {
+    private static ServerSocket clamd(String response, boolean terminate) throws IOException {
         ServerSocket server = new ServerSocket(0);
         Thread thread = new Thread(() -> {
             try (Socket socket = server.accept();
@@ -108,7 +144,8 @@ class ClamAvDocumentScannerTest {
                     if (length == 0) break;
                     input.skipNBytes(length);
                 }
-                output.write((response + "\0").getBytes(StandardCharsets.US_ASCII));
+                String wireResponse = terminate ? response + "\0" : response;
+                output.write(wireResponse.getBytes(StandardCharsets.US_ASCII));
                 output.flush();
             } catch (IOException ignored) {
                 // The scanner closes the socket when the test finishes.
