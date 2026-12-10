@@ -121,3 +121,17 @@ A downstream Feedback event consumer and PostgreSQL/ClamAV/MinIO end-to-end
 integration suite remain follow-ups. A host must not expose an attachment until
 it has consumed a trusted CLEAN result for the exact tenant, document ID, and
 document version ID.
+
+## M7 ClamAV protocol hardening
+
+ClamAV verdicts are accepted only when the daemon sends a NUL-terminated
+response matching the documented `stream: OK` or `stream: <signature> FOUND`
+shape. EOF before the terminator, an oversized response, an unexpected prefix,
+or an empty infection signature is a protocol failure and cannot produce CLEAN.
+The scanner also compares the streamed byte count with the storage object's
+declared content length before accepting a verdict, in addition to checking
+the immutable version SHA-256 and any storage-recorded SHA-256.
+
+These checks are deliberately fail-closed. Protocol and metadata inconsistencies
+produce FAILED scan results and flow through the durable worker retry/dead-letter
+policy. They do not create a CLEAN decision or a trusted download capability.
