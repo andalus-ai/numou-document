@@ -64,18 +64,25 @@ newer FAILED results to be retried, and treats CLEAN and INFECTED as terminal.
 
 The default scanner adapter is deliberately fail-closed: until a host installs
 a real scanner implementation, it returns `FAILED / SCANNER_NOT_CONFIGURED`.
-It never returns CLEAN. The durable scan-job worker now claims jobs with PostgreSQL SKIP LOCKED,
-per-claim lease tokens, bounded concurrency, a scan timeout shorter than the
-lease, exponential retry, and terminal DEAD handling after the configured
-attempt limit. Lease tokens fence completion/retry writes so an expired worker
-cannot overwrite a newer claim. Configure `numou.document.scan.poll-interval`,
+It never returns CLEAN. The durable scan-job worker claims jobs with PostgreSQL
+SKIP LOCKED, per-claim lease tokens, bounded concurrency, a scan timeout shorter
+than the lease, exponential retry, and terminal DEAD handling after the
+configured attempt limit.
+
+**M5 lease fencing:** worker commands now carry the scan-job ID and lease token
+through the application handler. PostgreSQL locks the exact job row and checks
+tenant, document, version, token, PROCESSING state, and an unexpired lease in
+the same statement that writes the verdict. The scan-completed outbox event is
+appended only when that fenced write succeeds. An expired or reclaimed worker
+therefore cannot publish a stale CLEAN/INFECTED decision. Non-worker callers
+retain the original API; adapters that do not implement atomic fencing fail
+closed for leased commands.
+
+Configure `numou.document.scan.poll-interval`,
 `numou.document.scan.batch-size`, and `numou.document.scan.max-attempts`.
 
-A production scanner integration and downstream Feedback event consumer are
-still pending. The default scanner remains fail-closed and returns
-`FAILED / SCANNER_NOT_CONFIGURED`; therefore the queue is operational, but
-end-to-end malware scanning is not yet production-ready. A host must not expose
-an attachment until it has consumed a trusted CLEAN result for the exact
-tenant, document ID, and document version ID. A host
-must not expose an attachment until it has consumed a trusted CLEAN result for
-the exact tenant, document ID, and document version ID.
+A production malware scanner integration and downstream Feedback event
+consumer are still pending. The default scanner remains fail-closed and returns
+`FAILED / SCANNER_NOT_CONFIGURED`; end-to-end malware scanning is not yet
+production-ready. A host must not expose an attachment until it has consumed a
+trusted CLEAN result for the exact tenant, document ID, and document version ID.

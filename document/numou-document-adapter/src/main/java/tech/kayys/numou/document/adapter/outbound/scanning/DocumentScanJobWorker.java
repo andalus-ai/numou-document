@@ -56,7 +56,8 @@ public class DocumentScanJobWorker {
     }
 
     private Uni<Void> process(ClaimedDocumentScanJob job) {
-        var command = new ScanDocumentVersion(job.tenantId(), job.documentId(), job.documentVersionId());
+        var command = new ScanDocumentVersion(
+                job.tenantId(), job.documentId(), job.documentVersionId(), job.id(), job.leaseToken());
         return scanner.handle(command)
                 .ifNoItem().after(SCAN_TIMEOUT).fail()
                 .chain(result -> result.status() == DocumentScanStatus.FAILED
