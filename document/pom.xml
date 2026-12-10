@@ -10,7 +10,7 @@
         <groupId>tech.kayys.numou</groupId>
         <artifactId>numou-framework</artifactId>
         <version>0.1.0-SNAPSHOT</version>
-        <relativePath>../core/framework/pom.xml</relativePath>
+        <relativePath/>
     </parent>
 
     <artifactId>numou-document-modules</artifactId>

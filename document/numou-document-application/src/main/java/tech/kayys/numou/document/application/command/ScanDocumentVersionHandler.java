@@ -69,11 +69,15 @@ public final class ScanDocumentVersionHandler {
                         var event = new DocumentVersionScanCompleted(
                                 documentId, versionId, status, verdict.scanner(),
                                 verdict.signatureVersion(), verdict.failureCode(), verdict.scannedAt());
-                        return unitOfWork.execute(() -> results.record(command.tenantId(), result)
-                                .chain(recorded -> recorded
-                                        ? outbox.append(command.tenantId(), List.of(event))
-                                                .replaceWith(result)
-                                        : Uni.createFrom().item(result)));
+                        return unitOfWork.execute(() -> {
+                            Uni<Boolean> persisted = command.isLeasedJob()
+                                    ? results.record(command.tenantId(), result,
+                                            command.scanJobId(), command.leaseToken())
+                                    : results.record(command.tenantId(), result);
+                            return persisted.chain(recorded -> recorded
+                                    ? outbox.append(command.tenantId(), List.of(event)).replaceWith(result)
+                                    : Uni.createFrom().item(result));
+                        });
                     });
                 });
     }

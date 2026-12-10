@@ -8,6 +8,15 @@ import java.util.Map;
 public interface DocumentStoragePort {
     Uni<UploadTarget> createUploadTarget(UploadTargetRequest request);
 
+    /**
+     * Creates a short-lived read capability for a server-resolved storage key.
+     * The default fails closed until the configured provider implements downloads.
+     */
+    default Uni<DownloadTarget> createDownloadTarget(DownloadTargetRequest request) {
+        return Uni.createFrom().failure(
+                new UnsupportedOperationException("Trusted document downloads are not configured"));
+    }
+
     Uni<StoredDocument> inspect(String storageKey);
 
     Uni<Void> delete(String storageKey);
@@ -19,6 +28,20 @@ public interface DocumentStoragePort {
 
         public UploadTarget(String storageKey, String uploadUrl, Instant expiresAt) {
             this(storageKey, uploadUrl, expiresAt, Map.of());
+        }
+    }
+
+    record DownloadTargetRequest(
+            String tenantId,
+            String documentId,
+            String documentVersionId,
+            String storageKey,
+            Instant expiresAt
+    ) { }
+
+    record DownloadTarget(String downloadUrl, Instant expiresAt, Map<String, String> requiredHeaders) {
+        public DownloadTarget {
+            requiredHeaders = requiredHeaders == null ? Map.of() : Map.copyOf(requiredHeaders);
         }
     }
 
