@@ -35,11 +35,19 @@ The Quarkus adapter is intentionally excluded from the green baseline until Iden
 - Production storage must use the configured S3-compatible provider; local filesystem storage is for development and tests only.
 - Outbox delivery is at-least-once. Consumers deduplicate by event ID.
 
-## Malware scan operations
+## Trusted document delivery
 
-Document version scan jobs are durable and automatically enqueued in the same
-transaction as each immutable version. The adapter worker claims jobs with
-`FOR UPDATE SKIP LOCKED`, leases each claim with a fencing token, limits
-parallel scans, retries failures with capped exponential backoff, and moves
-exhausted jobs to `DEAD`. The default scanner intentionally fails closed;
-a real scanner provider is still required before production content delivery.
+The application layer exposes `DownloadDocumentHandler` as the only supported
+path for issuing a download capability. It requires tenant-scoped
+`document:download` authorization, resolves the document and immutable version
+from the tenant repository, and then requires a persisted `CLEAN` verdict for
+the exact tenant/document/version tuple before asking storage for a short-lived
+download URL. Archived and deleted documents are not downloadable. The raw
+storage key is never returned to the caller.
+
+The scan-result lookup and storage download operations have fail-closed default
+implementations. A provider must explicitly implement both before downloads
+can succeed; a missing implementation, absent verdict, `PENDING`, `FAILED`,
+`INFECTED`, or mismatched verdict cannot issue a URL. Signed download URLs
+expire after five minutes. Provider adapters must enforce tenant-scoped key
+resolution and honor the requested expiry.
