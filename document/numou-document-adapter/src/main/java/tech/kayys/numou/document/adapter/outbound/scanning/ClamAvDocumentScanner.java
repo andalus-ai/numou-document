@@ -5,7 +5,6 @@ import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import tech.kayys.numou.accounting.domain.document.DocumentScanStatus;
 import tech.kayys.numou.documents.storage.spi.DocumentStorage;
 import tech.kayys.numou.documents.storage.spi.StorageKey;
 import tech.kayys.numou.document.application.port.DocumentScanner;
@@ -137,8 +136,6 @@ public class ClamAvDocumentScanner implements DocumentScanner {
         String tenantPrefix = request.tenantId() + "/";
         if (objectId.startsWith(tenantPrefix)) {
             objectId = objectId.substring(tenantPrefix.length());
-        } else if (objectId.contains("/") && !objectId.startsWith(tenantPrefix)) {
-            throw new IllegalArgumentException("Storage key tenant prefix does not match request");
         }
         return new StorageKey(request.tenantId(), objectId);
     }
