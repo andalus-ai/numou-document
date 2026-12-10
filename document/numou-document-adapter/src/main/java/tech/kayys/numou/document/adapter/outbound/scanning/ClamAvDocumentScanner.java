@@ -88,7 +88,7 @@ public class ClamAvDocumentScanner implements DocumentScanner {
                 try (InputStream source = object.content();
                      DataOutputStream output = new DataOutputStream(socket.getOutputStream());
                      DataInputStream input = new DataInputStream(socket.getInputStream())) {
-                    output.write("zINSTREAM\\0".getBytes(StandardCharsets.US_ASCII));
+                    output.write("zINSTREAM\0".getBytes(StandardCharsets.US_ASCII));
                     MessageDigest digest = sha256();
                     byte[] buffer = new byte[CHUNK_SIZE];
                     long total = 0;
