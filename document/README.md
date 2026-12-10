@@ -81,8 +81,43 @@ closed for leased commands.
 Configure `numou.document.scan.poll-interval`,
 `numou.document.scan.batch-size`, and `numou.document.scan.max-attempts`.
 
-A production malware scanner integration and downstream Feedback event
-consumer are still pending. The default scanner remains fail-closed and returns
-`FAILED / SCANNER_NOT_CONFIGURED`; end-to-end malware scanning is not yet
-production-ready. A host must not expose an attachment until it has consumed a
-trusted CLEAN result for the exact tenant, document ID, and document version ID.
+## M6 ClamAV streaming scanner
+
+The Quarkus adapter now includes a ClamAV `clamd` INSTREAM provider. It reads
+the exact tenant-scoped object from `DocumentStorage` and streams it to clamd
+in 64 KiB chunks on the Mutiny worker pool; it does not load the complete
+document into heap memory. The adapter computes SHA-256 while streaming and
+returns FAILED if the actual digest differs from the immutable version digest
+or the storage provider's recorded digest. Missing objects, scanner timeouts,
+protocol errors, and objects above the configured scan limit also fail closed.
+A clamd `FOUND` response becomes INFECTED; only `OK` becomes CLEAN.
+
+Configure the scanner endpoint and bounds:
+
+```properties
+numou.document.scan.clamav.host=${DOCUMENT_CLAMAV_HOST:localhost}
+numou.document.scan.clamav.port=${DOCUMENT_CLAMAV_PORT:3310}
+numou.document.scan.clamav.connect-timeout=${DOCUMENT_CLAMAV_CONNECT_TIMEOUT:3s}
+numou.document.scan.clamav.read-timeout=${DOCUMENT_CLAMAV_READ_TIMEOUT:5m}
+numou.document.scan.clamav.max-bytes=${DOCUMENT_CLAMAV_MAX_BYTES:104857600}
+```
+
+The clamd `StreamMaxLength` must be at least `DOCUMENT_CLAMAV_MAX_BYTES`.
+The application adapter wires the configured storage SPI using
+`numou.document.storage` (`local`, `s3`, or `rustfs`) and the existing
+`numou.document.s3.*` settings. Production must use S3/RustFS over HTTPS and
+must supply credentials through the AWS SDK provider chain or explicit
+access-key settings. Do not expose clamd's TCP port publicly; allow access only
+from the document service network.
+
+The scanner returns `FAILED / CLAMAV_UNAVAILABLE` for connection and I/O
+failures, so the durable scan worker retries and eventually dead-letters
+according to its existing policy. The scanner remains provider-neutral at the
+application boundary: another engine can implement `DocumentScanner` and
+replace the ClamAV bean. The default unavailable scanner is retained for
+compositions that do not install a real provider.
+
+A downstream Feedback event consumer and PostgreSQL/ClamAV/MinIO end-to-end
+integration suite remain follow-ups. A host must not expose an attachment until
+it has consumed a trusted CLEAN result for the exact tenant, document ID, and
+document version ID.
