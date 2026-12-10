@@ -144,7 +144,7 @@ class ClamAvDocumentScannerTest {
                     if (length == 0) break;
                     input.skipNBytes(length);
                 }
-                String wireResponse = terminate ? response + "\\0" : response;
+                String wireResponse = terminate ? response + "\0" : response;
                 output.write(wireResponse.getBytes(StandardCharsets.US_ASCII));
                 output.flush();
             } catch (IOException ignored) {
