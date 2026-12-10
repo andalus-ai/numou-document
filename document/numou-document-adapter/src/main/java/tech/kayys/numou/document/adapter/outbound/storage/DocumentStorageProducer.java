@@ -31,6 +31,9 @@ public class DocumentStorageProducer {
             case "rustfs", "external" -> StorageMode.EXTERNAL;
             default -> throw new IllegalStateException("Unsupported document storage mode: " + configuredMode);
         };
+        if (LaunchMode.current() == LaunchMode.NORMAL && mode == StorageMode.LOCAL) {
+            throw new IllegalStateException("Production document storage must use S3 or RustFS; local storage is disabled");
+        }
         URI endpoint = config.getOptionalValue("numou.document.s3.endpoint", URI.class).orElse(null);
         DocumentStorageSettings settings = new DocumentStorageSettings(
                 mode,
