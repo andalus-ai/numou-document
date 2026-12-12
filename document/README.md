@@ -64,74 +64,26 @@ newer FAILED results to be retried, and treats CLEAN and INFECTED as terminal.
 
 The default scanner adapter is deliberately fail-closed: until a host installs
 a real scanner implementation, it returns `FAILED / SCANNER_NOT_CONFIGURED`.
-It never returns CLEAN. The durable scan-job worker claims jobs with PostgreSQL
-SKIP LOCKED, per-claim lease tokens, bounded concurrency, a scan timeout shorter
-than the lease, exponential retry, and terminal DEAD handling after the
-configured attempt limit.
+It never returns CLEAN. The durable scan-job claimant/lease worker, production
+scanner integration, operational retry/dead-letter policy, and downstream
+Feedback event consumer are still pending. Therefore scan orchestration is
+implemented, but end-to-end malware scanning is not yet operational. A host
+must not expose an attachment until it has consumed a trusted CLEAN result for
+the exact tenant, document ID, and document version ID.
 
-**M5 lease fencing:** worker commands now carry the scan-job ID and lease token
-through the application handler. PostgreSQL locks the exact job row and checks
-tenant, document, version, token, PROCESSING state, and an unexpired lease in
-the same statement that writes the verdict. The scan-completed outbox event is
-appended only when that fenced write succeeds. An expired or reclaimed worker
-therefore cannot publish a stale CLEAN/INFECTED decision. Non-worker callers
-retain the original API; adapters that do not implement atomic fencing fail
-closed for leased commands.
+## Trusted download providers
 
-Configure `numou.document.scan.poll-interval`,
-`numou.document.scan.batch-size`, and `numou.document.scan.max-attempts`.
+The PostgreSQL scan-result adapter now reads verdicts by the full
+`tenant_id + document_id + document_version_id` key. The S3-compatible storage
+adapter creates a presigned GET URL only when the supplied storage key belongs
+to the requested tenant. Download URLs are limited to five minutes and request
+attachment disposition. Local storage intentionally retains the fail-closed
+default until an authenticated local download endpoint is implemented.
 
-## M6 ClamAV streaming scanner
-
-The Quarkus adapter now includes a ClamAV `clamd` INSTREAM provider. It reads
-the exact tenant-scoped object from `DocumentStorage` and streams it to clamd
-in 64 KiB chunks on the Mutiny worker pool; it does not load the complete
-document into heap memory. The adapter computes SHA-256 while streaming and
-returns FAILED if the actual digest differs from the immutable version digest
-or the storage provider's recorded digest. Missing objects, scanner timeouts,
-protocol errors, and objects above the configured scan limit also fail closed.
-A clamd `FOUND` response becomes INFECTED; only `OK` becomes CLEAN.
-
-Configure the scanner endpoint and bounds:
-
-```properties
-numou.document.scan.clamav.host=${DOCUMENT_CLAMAV_HOST:localhost}
-numou.document.scan.clamav.port=${DOCUMENT_CLAMAV_PORT:3310}
-numou.document.scan.clamav.connect-timeout=${DOCUMENT_CLAMAV_CONNECT_TIMEOUT:3s}
-numou.document.scan.clamav.read-timeout=${DOCUMENT_CLAMAV_READ_TIMEOUT:5m}
-numou.document.scan.clamav.max-bytes=${DOCUMENT_CLAMAV_MAX_BYTES:104857600}
-```
-
-The clamd `StreamMaxLength` must be at least `DOCUMENT_CLAMAV_MAX_BYTES`.
-The application adapter wires the configured storage SPI using
-`numou.document.storage` (`local`, `s3`, or `rustfs`) and the existing
-`numou.document.s3.*` settings. Production must use S3/RustFS over HTTPS and
-must supply credentials through the AWS SDK provider chain or explicit
-access-key settings. Do not expose clamd's TCP port publicly; allow access only
-from the document service network.
-
-The scanner returns `FAILED / CLAMAV_UNAVAILABLE` for connection and I/O
-failures, so the durable scan worker retries and eventually dead-letters
-according to its existing policy. The scanner remains provider-neutral at the
-application boundary: another engine can implement `DocumentScanner` and
-replace the ClamAV bean. The default unavailable scanner is retained for
-compositions that do not install a real provider.
-
-A downstream Feedback event consumer and PostgreSQL/ClamAV/MinIO end-to-end
-integration suite remain follow-ups. A host must not expose an attachment until
-it has consumed a trusted CLEAN result for the exact tenant, document ID, and
-document version ID.
-
-## M7 ClamAV protocol hardening
-
-ClamAV verdicts are accepted only when the daemon sends a NUL-terminated
-response matching the documented `stream: OK` or `stream: <signature> FOUND`
-shape. EOF before the terminator, an oversized response, an unexpected prefix,
-or an empty infection signature is a protocol failure and cannot produce CLEAN.
-The scanner also compares the streamed byte count with the storage object's
-declared content length before accepting a verdict, in addition to checking
-the immutable version SHA-256 and any storage-recorded SHA-256.
-
-These checks are deliberately fail-closed. Protocol and metadata inconsistencies
-produce FAILED scan results and flow through the durable worker retry/dead-letter
-policy. They do not create a CLEAN decision or a trusted download capability.
+This adapter depends on migration
+`V7__document_version_scan_state.sql` from M2 (PR #2), which creates
+`document_version_scan_results` with a composite tenant/document/version key
+and referential integrity to the immutable document version. Merge/deploy M2
+before enabling the M3/M4 download flow. The current CI workflow still does not
+compile the Quarkus adapter, so provider-level integration verification remains
+a release prerequisite.
