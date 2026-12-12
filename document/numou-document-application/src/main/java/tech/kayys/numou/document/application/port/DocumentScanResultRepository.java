@@ -6,6 +6,7 @@ import tech.kayys.numou.accounting.domain.document.DocumentScanResult;
 import tech.kayys.numou.accounting.domain.document.DocumentVersionId;
 
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Persists the authoritative verdict for an immutable document version.
@@ -27,5 +28,16 @@ public interface DocumentScanResultRepository {
             String tenantId, DocumentId documentId, DocumentVersionId versionId) {
         return Uni.createFrom().failure(
                 new UnsupportedOperationException("Trusted document scan-result lookup is not configured"));
+    }
+
+    /**
+     * Persists a worker verdict only while the exact durable scan-job lease is
+     * still owned by this worker. Production adapters must implement an atomic
+     * lease fence; adapters without one fail closed.
+     */
+    default Uni<Boolean> record(
+            String tenantId, DocumentScanResult result, UUID scanJobId, UUID leaseToken) {
+        return Uni.createFrom().failure(
+                new UnsupportedOperationException("Atomic scan-job lease fencing is not configured"));
     }
 }

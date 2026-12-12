@@ -24,7 +24,7 @@ mvn -B -ntp -f documents/pom.xml verify
 
 The first command verifies the Document domain and application contracts. The second verifies the storage SPI and local/S3 provider modules.
 
-The Quarkus adapter is intentionally excluded from the green baseline until Identity publishes `tech.kayys.numou:numou-identity-adapter:0.1.0-SNAPSHOT`. Do not replace that dependency with local Identity internals or duplicate Identity authorization logic.
+The Quarkus adapter is intentionally excluded from the green baseline until Identity publishes `tech.kayys.numou:numou-identity-adapter:0.1.0-SNAPSHOT`. Do not replace that dependency with local Identity internals or duplicate Identity authorization logic. Before building the adapter locally, install the storage SPI/provider reactor first with `mvn -B -ntp -f documents/pom.xml install -DskipTests`; the adapter consumes the published storage configuration artifact. The adapter reactor still requires the published Identity artifact.
 
 ## Security and operational invariants
 

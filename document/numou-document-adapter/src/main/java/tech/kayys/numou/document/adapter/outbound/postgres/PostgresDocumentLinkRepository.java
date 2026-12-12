@@ -1,6 +1,5 @@
 package tech.kayys.numou.document.adapter.outbound.postgres;
 
-import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import io.vertx.mutiny.pgclient.PgPool;
 import io.vertx.mutiny.sqlclient.Tuple;
@@ -20,18 +19,22 @@ import java.util.UUID;
 public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
     private static final String INSERT_LEGACY = """
             INSERT INTO document_links
-                (id, tenant_id, document_id, document_version_id, aggregate_type, aggregate_id, relationship, linked_by, linked_at)
-            VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8)
-            ON CONFLICT (tenant_id, document_id, aggregate_type, aggregate_id, relationship)
+                (id, tenant_id, document_id, document_version_id, aggregate_type, aggregate_id,
+                 aggregate_revision, relationship, linked_by, linked_at)
+            VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT (tenant_id, document_id, aggregate_type, aggregate_id, relationship,
+                         (COALESCE(aggregate_revision, -1)))
                 WHERE document_version_id IS NULL
             DO NOTHING
             """;
 
     private static final String INSERT_VERSIONED = """
             INSERT INTO document_links
-                (id, tenant_id, document_id, document_version_id, aggregate_type, aggregate_id, relationship, linked_by, linked_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            ON CONFLICT (tenant_id, document_id, document_version_id, aggregate_type, aggregate_id, relationship)
+                (id, tenant_id, document_id, document_version_id, aggregate_type, aggregate_id,
+                 aggregate_revision, relationship, linked_by, linked_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            ON CONFLICT (tenant_id, document_id, document_version_id, aggregate_type, aggregate_id,
+                         relationship, (COALESCE(aggregate_revision, -1)))
                 WHERE document_version_id IS NOT NULL
             DO NOTHING
             """;
@@ -52,7 +55,7 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
         if (link.documentVersionId() == null) {
             return client.preparedQuery(INSERT_LEGACY)
                     .execute(Tuple.of(linkUuid, tenantUuid, documentUuid,
-                            aggregateType, aggregateId, relationship, link.linkedBy(), linkedAt))
+                            aggregateType, aggregateId, link.aggregateRevision(), relationship, link.linkedBy(), linkedAt))
                     .replaceWithVoid();
         }
 
@@ -60,7 +63,7 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
                 link.documentVersionId().value(), "documentVersionId");
         return client.preparedQuery(INSERT_VERSIONED)
                 .execute(Tuple.of(linkUuid, tenantUuid, documentUuid, versionUuid,
-                        aggregateType, aggregateId, relationship, link.linkedBy(), linkedAt))
+                        aggregateType, aggregateId, link.aggregateRevision(), relationship, link.linkedBy(), linkedAt))
                 .replaceWithVoid();
     }
 
@@ -71,7 +74,7 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
         String type = requireText(aggregateType, "aggregateType");
         String id = requireText(aggregateId, "aggregateId");
         return DocumentLinkEntity.<DocumentLinkEntity>find(
-                        "tenantId = ?1 and aggregateType = ?2 and aggregateId = ?3 order by linkedAt asc, id asc",
+                        "tenantId = ?1 and aggregateType = ?2 and aggregateId = ?3 order by aggregateRevision asc, linkedAt asc, id asc",
                         tenantUuid, type, id)
                 .list()
                 .map(rows -> rows.stream().map(PostgresDocumentLinkRepository::toDomain).toList());
@@ -84,6 +87,7 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
                 entity.documentVersionId == null ? null : DocumentVersionId.of(entity.documentVersionId.toString()),
                 entity.aggregateType,
                 entity.aggregateId,
+                entity.aggregateRevision,
                 entity.relationship,
                 entity.linkedBy,
                 entity.linkedAt);
