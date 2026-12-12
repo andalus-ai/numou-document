@@ -6,7 +6,6 @@ import tech.kayys.numou.accounting.domain.document.DocumentScanResult;
 import tech.kayys.numou.accounting.domain.document.DocumentVersionId;
 
 import java.util.Optional;
-
 import java.util.UUID;
 
 /**
@@ -29,6 +28,9 @@ public interface DocumentScanResultRepository {
             String tenantId, DocumentId documentId, DocumentVersionId versionId) {
         return Uni.createFrom().failure(
                 new UnsupportedOperationException("Trusted document scan-result lookup is not configured"));
+    }
+
+    /**
      * Persists a worker verdict only while the exact durable scan-job lease is
      * still owned by this worker. Production adapters must implement an atomic
      * lease fence; adapters without one fail closed.
