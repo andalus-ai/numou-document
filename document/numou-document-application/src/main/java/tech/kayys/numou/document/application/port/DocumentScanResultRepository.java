@@ -18,7 +18,7 @@ public interface DocumentScanResultRepository {
      * @return true only when a new verdict was recorded; false for an idempotent
      *         replay or when a terminal decision already exists.
      */
-    Uni<Boolean> record(String tenantId, DocumentScanResult result);
+    Uni<Boolean> save(String tenantId, DocumentScanResult result);
 
     /**
      * Reads the authoritative verdict for the exact tenant/document/version tuple.
@@ -35,7 +35,7 @@ public interface DocumentScanResultRepository {
      * still owned by this worker. Production adapters must implement an atomic
      * lease fence; adapters without one fail closed.
      */
-    default Uni<Boolean> record(
+    default Uni<Boolean> save(
             String tenantId, DocumentScanResult result, UUID scanJobId, UUID leaseToken) {
         return Uni.createFrom().failure(
                 new UnsupportedOperationException("Atomic scan-job lease fencing is not configured"));
