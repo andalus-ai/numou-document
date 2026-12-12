@@ -14,7 +14,7 @@ import tech.kayys.numou.document.application.port.DocumentScanResultRepository;
 
 @ApplicationScoped
 public class PostgresDocumentScanResultRepository implements DocumentScanResultRepository {
-    private static final String FENCED_RECORD_SQL = """
+    private static final String FENCED_SAVE_SQL = """
             WITH owned_job AS (
                 SELECT id
                 FROM document_scan_jobs
@@ -53,7 +53,7 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
             """;
 
     @Override
-    public Uni<Boolean> record(String tenantId, DocumentScanResult result) {
+    public Uni<Boolean> save(String tenantId, DocumentScanResult result) {
         var tenantUuid = PostgresDocumentRepository.parseUuid(tenantId, "tenantId");
         var documentUuid = PostgresDocumentRepository.parseUuid(result.documentId().value(), "documentId");
         var versionUuid = PostgresDocumentRepository.parseUuid(result.versionId().value(), "documentVersionId");
@@ -86,7 +86,7 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
      * persist CLEAN/INFECTED after a slow scanner call completes.
      */
     @Override
-    public Uni<Boolean> record(
+    public Uni<Boolean> save(
             String tenantId, DocumentScanResult result, UUID scanJobId, UUID leaseToken) {
         if (scanJobId == null || leaseToken == null) {
             return Uni.createFrom().failure(
@@ -96,7 +96,7 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
         var documentUuid = PostgresDocumentRepository.parseUuid(result.documentId().value(), "documentId");
         var versionUuid = PostgresDocumentRepository.parseUuid(result.versionId().value(), "documentVersionId");
 
-        return Panache.getSession().chain(session -> session.createNativeQuery(FENCED_RECORD_SQL)
+        return Panache.getSession().chain(session -> session.createNativeQuery(FENCED_SAVE_SQL)
                 .setParameter("jobId", scanJobId)
                 .setParameter("tenantId", tenantUuid)
                 .setParameter("documentId", documentUuid)
