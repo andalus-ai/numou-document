@@ -71,9 +71,9 @@ public final class ScanDocumentVersionHandler {
                                 verdict.signatureVersion(), verdict.failureCode(), verdict.scannedAt());
                         return unitOfWork.execute(() -> {
                             Uni<Boolean> persisted = command.isLeasedJob()
-                                    ? results.record(command.tenantId(), result,
+                                    ? results.save(command.tenantId(), result,
                                             command.scanJobId(), command.leaseToken())
-                                    : results.record(command.tenantId(), result);
+                                    : results.save(command.tenantId(), result);
                             return persisted.chain(recorded -> recorded
                                     ? outbox.append(command.tenantId(), List.of(event)).replaceWith(result)
                                     : Uni.createFrom().item(result));
