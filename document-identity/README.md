@@ -7,8 +7,8 @@ Identity adapter artifact.
 ## Build
 
 1. Install the shared Numou Core prerequisites.
-2. Install the Document storage provider reactor.
-3. Install the Document domain/application/adapter reactor.
+2. Install the Document storage provider reactor with `mvn -B -ntp -f documents/pom.xml install -DskipTests`.
+3. Install the Document domain/application/adapter reactor with `mvn -B -ntp -f document/pom.xml install -DskipTests`.
 4. Ensure `tech.kayys.numou:numou-identity-adapter:0.1.0-SNAPSHOT` is available.
 5. Run:
 
