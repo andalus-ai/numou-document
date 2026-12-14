@@ -29,6 +29,9 @@ jobs:
           ref: caea2eadf58562b8655d310d909fcf3177f76c9e
           path: numou-core
 
+      - name: Check Flyway migration version uniqueness
+        run: bash scripts/check-flyway-migration-versions.sh
+
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
