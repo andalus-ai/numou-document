@@ -18,7 +18,9 @@
 ## Dependencies and layering
 - Domain depends only on Core/Foundation domain primitives and JDK types.
 - Application depends on Document domain, Foundation application contracts, and ports.
-- Adapters implement ports and may depend on Quarkus, persistence, messaging, storage SDKs, and published Identity contracts.
+- Adapters implement ports and may depend on Quarkus, persistence, messaging, and storage SDKs. Keep cross-capability integrations in optional bridge modules when their artifacts are independently released.
+- The core Document adapter must not depend on the Identity adapter artifact. The optional `document-identity/` bridge may depend on the published Identity adapter and must delegate authorization to Identity's public `AuthorizationService` contract.
+- When no access-control bridge is installed, the default Document access adapter must deny requests. Never use an allow-all fallback or embed local authorization policy.
 - Cross-repository consumers use published public artifacts, never private packages or shared database tables.
 - Do not introduce a second Money, tenant, identity, or authorization model.
 - Keep the domain package capability-neutral. Package moves require a coordinated public API migration and consumer update.

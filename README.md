@@ -7,7 +7,7 @@ Numou Document is the reusable document capability. It owns document identity, m
 - `document/`: domain, application use cases, and Quarkus/PostgreSQL/Kafka adapter.
 - `documents/`: provider-neutral storage SPI, local and S3-compatible providers, and storage configuration.
 
-These are separate Maven reactors because the Document application adapter has an external Identity integration dependency. The current `andalus-ai/numou-identity` repository does not yet publish the `numou-identity-adapter` Maven artifact, so the adapter reactor is not part of the green baseline until that contract is available.
+The Document adapter and storage providers are independently versioned Maven reactors. Identity authorization is integrated through the optional `document-identity/` bridge module, so the core Document adapter does not require the Identity adapter artifact to compile. The bridge depends on the published `numou-identity-adapter` contract and is built only by deployments that enable the Numou Identity integration.
 
 ## Build prerequisites
 
@@ -24,7 +24,9 @@ mvn -B -ntp -f documents/pom.xml verify
 
 The first command verifies the Document domain and application contracts. The second verifies the storage SPI and local/S3 provider modules.
 
-The Quarkus adapter is intentionally excluded from the green baseline until Identity publishes `tech.kayys.numou:numou-identity-adapter:0.1.0-SNAPSHOT`. Do not replace that dependency with local Identity internals or duplicate Identity authorization logic. Before building the adapter locally, install the storage SPI/provider reactor first with `mvn -B -ntp -f documents/pom.xml install -DskipTests`; the adapter consumes the published storage configuration artifact. The adapter reactor still requires the published Identity artifact.
+The Quarkus adapter no longer depends on the Identity artifact. Before building it locally, install the storage SPI/provider reactor first with `mvn -B -ntp -f documents/pom.xml install -DskipTests`; the adapter consumes the published storage configuration artifact.
+
+The optional Identity bridge lives in `document-identity/`. After installing the Document adapter and publishing/installing `tech.kayys.numou:numou-identity-adapter:0.1.0-SNAPSHOT`, build it with `mvn -B -ntp -f document-identity/pom.xml verify`. This module contains only the integration bridge and delegates permission evaluation to Identity's `AuthorizationService`; it must not copy or reimplement Identity authorization rules. The bridge is intentionally not included in the default Document reactor.
 
 ## Security and operational invariants
 
