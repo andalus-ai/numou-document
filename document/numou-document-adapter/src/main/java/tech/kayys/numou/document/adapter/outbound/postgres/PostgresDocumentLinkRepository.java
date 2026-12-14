@@ -53,17 +53,36 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
         var linkedAt = link.linkedAt().atOffset(ZoneOffset.UTC);
 
         if (link.documentVersionId() == null) {
+            Tuple parameters = Tuple.tuple()
+                    .addValue(linkUuid)
+                    .addValue(tenantUuid)
+                    .addValue(documentUuid)
+                    .addValue(aggregateType)
+                    .addValue(aggregateId)
+                    .addValue(link.aggregateRevision())
+                    .addValue(relationship)
+                    .addValue(link.linkedBy())
+                    .addValue(linkedAt);
             return client.preparedQuery(INSERT_LEGACY)
-                    .execute(Tuple.of(linkUuid, tenantUuid, documentUuid,
-                            aggregateType, aggregateId, link.aggregateRevision(), relationship, link.linkedBy(), linkedAt))
+                    .execute(parameters)
                     .replaceWithVoid();
         }
 
         UUID versionUuid = PostgresDocumentRepository.parseUuid(
                 link.documentVersionId().value(), "documentVersionId");
+        Tuple parameters = Tuple.tuple()
+                .addValue(linkUuid)
+                .addValue(tenantUuid)
+                .addValue(documentUuid)
+                .addValue(versionUuid)
+                .addValue(aggregateType)
+                .addValue(aggregateId)
+                .addValue(link.aggregateRevision())
+                .addValue(relationship)
+                .addValue(link.linkedBy())
+                .addValue(linkedAt);
         return client.preparedQuery(INSERT_VERSIONED)
-                .execute(Tuple.of(linkUuid, tenantUuid, documentUuid, versionUuid,
-                        aggregateType, aggregateId, link.aggregateRevision(), relationship, link.linkedBy(), linkedAt))
+                .execute(parameters)
                 .replaceWithVoid();
     }
 
