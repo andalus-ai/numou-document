@@ -32,6 +32,10 @@
 - Quarkus 4 uses Vert.x 5 and Jackson 3. Review direct Vert.x/Mutiny SQL client calls, Jackson imports/configuration, and Hibernate Reactive/Panache changes when upgrading.
 - Keep the stable domain and application modules free of Quarkus dependencies.
 
+## Database migrations
+- Every Flyway migration version must be unique within each application migration location. Never add a second file with an existing `V<n>` prefix.
+- Once a migration version has shipped to an environment, do not rename or edit it; add a forward-only migration instead. Resolve duplicate versions before the first deployment by preserving the earlier migration and assigning the later change the next unused version.
+
 ## Verification
 - Run the domain/application reactor and storage reactor commands in the root README.
 - Run the Quarkus adapter reactor on JDK 21; the optional Identity bridge is verified separately when its published Identity adapter dependency is available.
