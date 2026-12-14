@@ -20,11 +20,13 @@ From the repository root, after installing the Core prerequisites:
 ```bash
 mvn -B -ntp -f document/pom.xml -pl numou-document,numou-document-application -am verify
 mvn -B -ntp -f documents/pom.xml verify
+mvn -B -ntp -f documents/pom.xml install
+mvn -B -ntp -f document/pom.xml -pl numou-document-adapter -am verify
 ```
 
-The first command verifies the Document domain and application contracts. The second verifies the storage SPI and local/S3 provider modules.
+The first command verifies the Document domain and application contracts. The second verifies the storage SPI and local/S3 provider modules. The install command publishes those storage artifacts to the local Maven repository for the Quarkus adapter reactor. The final command compiles and tests the adapter together with its Document domain/application prerequisites.
 
-The Quarkus adapter no longer depends on the Identity artifact. Before building it locally, install the storage SPI/provider reactor first with `mvn -B -ntp -f documents/pom.xml install -DskipTests`; the adapter consumes the published storage configuration artifact.
+The Quarkus adapter no longer depends on the Identity artifact. Install the storage SPI/provider reactor first with `mvn -B -ntp -f documents/pom.xml install`; the adapter consumes the published storage configuration artifact. CI verifies the adapter reactor after installing storage providers.
 
 The optional Identity bridge lives in `document-identity/`. After installing the Document adapter and publishing/installing `tech.kayys.numou:numou-identity-adapter:0.1.0-SNAPSHOT`, build it with `mvn -B -ntp -f document-identity/pom.xml verify`. This module contains only the integration bridge and delegates permission evaluation to Identity's `AuthorizationService`; it must not copy or reimplement Identity authorization rules. The bridge is intentionally not included in the default Document reactor.
 
