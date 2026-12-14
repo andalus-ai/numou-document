@@ -25,10 +25,17 @@
 - Do not introduce a second Money, tenant, identity, or authorization model.
 - Keep the domain package capability-neutral. Package moves require a coordinated public API migration and consumer update.
 
+## Quarkus platform policy
+- The Quarkus adapter and optional Quarkus-dependent bridge must use the same pinned Quarkus platform BOM and Maven plugin version.
+- Current platform baseline: Quarkus 4.0.2, with Java 21 as the minimum CI/runtime baseline.
+- Upgrade Quarkus only through a coordinated platform BOM, Maven plugin, extension, and migration review; do not mix Quarkus 3 and 4 artifacts in one application.
+- Quarkus 4 uses Vert.x 5 and Jackson 3. Review direct Vert.x/Mutiny SQL client calls, Jackson imports/configuration, and Hibernate Reactive/Panache changes when upgrading.
+- Keep the stable domain and application modules free of Quarkus dependencies.
+
 ## Verification
 - Run the domain/application reactor and storage reactor commands in the root README.
+- Run the Quarkus adapter reactor on JDK 21; the optional Identity bridge is verified separately when its published Identity adapter dependency is available.
 - Add tests for tenant isolation, immutable versioning, scan-state transitions, idempotency, outbox retry, and storage failure modes.
-- Report adapter verification separately while the Identity artifact is unavailable.
 - Never claim tests passed unless the relevant workflow completed successfully.
 
 ## Pull requests
