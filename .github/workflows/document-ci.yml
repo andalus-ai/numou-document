@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify Document contracts and storage (JDK 21)
+    name: Verify Document domain, storage, and Quarkus adapter (JDK 21)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -49,8 +49,11 @@ jobs:
         run: mvn -B -ntp -f document/pom.xml -pl numou-document,numou-document-application -am verify
 
       - name: Verify storage SPI and providers
-        run: mvn -B -ntp -f documents/pom.xml verify
+        run: mvn -B -ntp -f documents/pom.xml install
 
-      - name: Report adapter integration prerequisite
+      - name: Verify Quarkus adapter
+        run: mvn -B -ntp -f document/pom.xml -pl numou-document-adapter -am verify
+
+      - name: Report optional Identity bridge prerequisite
         run: |
-          echo "::notice::The Quarkus adapter is not part of this CI baseline: andalus-ai/numou-identity does not yet publish tech.kayys.numou:numou-identity-adapter. The adapter must be enabled after that public artifact is available."
+          echo "::notice::The optional document-identity bridge is intentionally excluded from the default reactor and requires the published numou-identity-adapter artifact."
