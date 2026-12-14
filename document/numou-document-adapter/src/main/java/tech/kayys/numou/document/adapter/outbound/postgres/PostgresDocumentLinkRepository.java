@@ -1,7 +1,7 @@
 package tech.kayys.numou.document.adapter.outbound.postgres;
 
 import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.pgclient.PgPool;
+import io.vertx.mutiny.sqlclient.Pool;
 import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -40,7 +40,7 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
             """;
 
     @Inject
-    PgPool client;
+    Pool client;
 
     @Override
     public Uni<Void> save(String tenantId, DocumentLink link) {
