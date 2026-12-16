@@ -149,6 +149,15 @@ public final class S3CompatibleDocumentStorage implements DocumentStorage {
         client.close();
     }
 
+    private String encodePart(String value) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String decodePart(String value) {
+        return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+    }
+
     private String decodeCursor(StorageInventoryRequest request, String token) throws IOException {
         try {
             String decoded = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
