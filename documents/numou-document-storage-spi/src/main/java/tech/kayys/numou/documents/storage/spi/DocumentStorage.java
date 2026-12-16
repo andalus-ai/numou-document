@@ -16,6 +16,12 @@ public interface DocumentStorage extends AutoCloseable {
 
     Optional<StoredObjectMetadata> head(StorageKey key) throws IOException;
 
+    /**
+     * Enumerate a bounded page inside exactly one tenant namespace. Providers
+     * must not broaden this request to a shared bucket and filter in the caller.
+     */
+    StorageInventoryPage inventory(StorageInventoryRequest request) throws IOException;
+
     boolean delete(StorageKey key) throws IOException;
 
     /** Release provider resources. Local implementations may use the no-op default. */

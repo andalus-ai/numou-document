@@ -14,6 +14,7 @@
 - Evidence links are immutable/versioned and retain actor attribution.
 - Outbox records commit atomically with domain state. Delivery is at-least-once; consumers deduplicate by event ID.
 - Production must not silently fall back to local filesystem storage.
+- Storage inventory must be bounded, tenant/prefix scoped, and use opaque continuation tokens bound to the same request scope. Inventory is not authorization and is not a transactional snapshot.
 
 ## Dependencies and layering
 - Domain depends only on Core/Foundation domain primitives and JDK types.

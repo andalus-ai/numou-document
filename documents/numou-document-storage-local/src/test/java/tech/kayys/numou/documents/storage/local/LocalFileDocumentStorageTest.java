@@ -3,6 +3,7 @@ package tech.kayys.numou.documents.storage.local;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tech.kayys.numou.documents.storage.spi.StorageKey;
+import tech.kayys.numou.documents.storage.spi.StorageInventoryRequest;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -47,6 +48,41 @@ class LocalFileDocumentStorageTest {
         byte[] content = "abc".getBytes(StandardCharsets.UTF_8);
         assertThrows(IOException.class, () -> storage.put(new StorageKey("tenant-a", "doc"),
                 new ByteArrayInputStream(content), content.length, "text/plain", "bad"));
+    }
+
+    @Test
+    void inventoriesOnlyRequestedTenantPrefixAndResumesWithBoundCursor() throws Exception {
+        LocalFileDocumentStorage storage = new LocalFileDocumentStorage(tempDir.resolve("docs"));
+        for (String id : java.util.List.of("folder/a", "folder/b", "folder/c", "other/d")) {
+            byte[] content = id.getBytes(StandardCharsets.UTF_8);
+            storage.put(new StorageKey("tenant-a", id), new ByteArrayInputStream(content),
+                    content.length, "text/plain", null);
+        }
+        byte[] otherTenant = "other-tenant".getBytes(StandardCharsets.UTF_8);
+        storage.put(new StorageKey("tenant-b", "folder/hidden"), new ByteArrayInputStream(otherTenant),
+                otherTenant.length, "text/plain", null);
+
+        var first = storage.inventory(new StorageInventoryRequest("tenant-a", "folder/", 2, null));
+        assertEquals(java.util.List.of("folder/a", "folder/b"),
+                first.objects().stream().map(item -> item.key().objectId()).toList());
+        assertTrue(first.hasMore());
+
+        var second = storage.inventory(new StorageInventoryRequest(
+                "tenant-a", "folder/", 2, first.nextContinuationToken()));
+        assertEquals(java.util.List.of("folder/c"),
+                second.objects().stream().map(item -> item.key().objectId()).toList());
+        assertFalse(second.hasMore());
+
+        assertThrows(IOException.class, () -> storage.inventory(new StorageInventoryRequest(
+                "tenant-b", "folder/", 2, first.nextContinuationToken())));
+    }
+
+    @Test
+    void rejectsInvalidInventoryPageSize() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new StorageInventoryRequest("tenant-a", "", 0, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> new StorageInventoryRequest("tenant-a", "", 1001, null));
     }
 
     @Test
