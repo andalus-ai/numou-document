@@ -99,13 +99,14 @@ class DocumentPostgresIntegrationTest {
         try (var workerOne = connect(); var workerTwo = connect()) {
             workerOne.setAutoCommit(false);
             workerTwo.setAutoCommit(false);
-            var jobId = selectClaimableJob(workerOne);
+            var jobId = findJob(tenant, document, findVersion(tenant, document));
             assertNotNull(jobId);
-            assertEquals(null, selectClaimableJob(workerTwo),
+            assertEquals(jobId, selectClaimableJob(workerOne, jobId));
+            assertEquals(null, selectClaimableJob(workerTwo, jobId),
                     "a concurrent worker must skip the row locked by worker one");
 
             workerOne.commit();
-            assertEquals(jobId, selectClaimableJob(workerTwo));
+            assertEquals(jobId, selectClaimableJob(workerTwo, jobId));
             workerTwo.commit();
         }
     }
@@ -179,18 +180,33 @@ class DocumentPostgresIntegrationTest {
         }
     }
 
-    private static UUID selectClaimableJob(Connection connection) throws SQLException {
+    private static UUID selectClaimableJob(Connection connection, UUID jobId) throws SQLException {
         try (var statement = connection.prepareStatement("""
                 SELECT id
                 FROM document_scan_jobs
-                WHERE next_attempt_at <= CURRENT_TIMESTAMP
+                WHERE id = ? AND next_attempt_at <= CURRENT_TIMESTAMP
                   AND (status = 'PENDING' OR (status = 'PROCESSING' AND lease_until <= CURRENT_TIMESTAMP))
                 ORDER BY created_at, id
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
-                """);
-             var result = statement.executeQuery()) {
-            return result.next() ? result.getObject(1, UUID.class) : null;
+                """)) {
+            statement.setObject(1, jobId);
+            try (var result = statement.executeQuery()) {
+                return result.next() ? result.getObject(1, UUID.class) : null;
+            }
+        }
+    }
+
+    private static UUID findVersion(UUID tenant, UUID document) throws SQLException {
+        try (var connection = connect();
+             var statement = connection.prepareStatement(
+                     "SELECT id FROM document_versions WHERE tenant_id = ? AND document_id = ?")) {
+            statement.setObject(1, tenant);
+            statement.setObject(2, document);
+            try (var result = statement.executeQuery()) {
+                assertTrue(result.next());
+                return result.getObject(1, UUID.class);
+            }
         }
     }
 
