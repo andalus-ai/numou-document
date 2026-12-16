@@ -1,11 +1,14 @@
 package tech.kayys.numou.documents.storage.local;
 
 import tech.kayys.numou.documents.storage.spi.DocumentStorage;
+import tech.kayys.numou.documents.storage.spi.StorageInventoryPage;
+import tech.kayys.numou.documents.storage.spi.StorageInventoryRequest;
 import tech.kayys.numou.documents.storage.spi.StorageKey;
 import tech.kayys.numou.documents.storage.spi.StoredObjectMetadata;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -15,8 +18,14 @@ import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
+import java.util.PriorityQueue;
+import java.util.stream.Stream;
 
 /**
  * Local filesystem adapter. The configured root is an application-owned
@@ -98,11 +107,76 @@ public final class LocalFileDocumentStorage implements DocumentStorage {
     }
 
     @Override
+    public StorageInventoryPage inventory(StorageInventoryRequest request) throws IOException {
+        if (request == null) throw new IllegalArgumentException("request is required");
+        Path tenantRoot = root.resolve(request.tenantId()).normalize();
+        if (!tenantRoot.startsWith(root) || tenantRoot.equals(root)) {
+            throw new IOException("Tenant namespace resolves outside the configured storage root");
+        }
+        if (!Files.exists(tenantRoot, LinkOption.NOFOLLOW_LINKS)) {
+            return new StorageInventoryPage(List.of(), null);
+        }
+        verifyNoSymlinkComponents(tenantRoot);
+        if (!Files.isDirectory(tenantRoot, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Tenant storage namespace is not a directory");
+        }
+
+        String after = decodeCursor(request.continuationToken());
+        Comparator<Path> byObjectId = Comparator.comparing(path -> objectId(tenantRoot, path));
+        PriorityQueue<Path> candidates = new PriorityQueue<>(request.pageSize() + 1, byObjectId.reversed());
+        try (Stream<Path> paths = Files.walk(tenantRoot)) {
+            var iterator = paths.iterator();
+            while (iterator.hasNext()) {
+                Path path = iterator.next();
+                if (path.equals(tenantRoot) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue;
+                verifyNoSymlinkComponents(path);
+                String id = objectId(tenantRoot, path);
+                if (!id.startsWith(request.objectIdPrefix()) || (!after.isEmpty() && id.compareTo(after) <= 0)
+                        || path.getFileName().toString().startsWith(".numou-upload-")) continue;
+                candidates.add(path);
+                if (candidates.size() > request.pageSize() + 1) candidates.poll();
+            }
+        }
+
+        List<Path> ordered = new ArrayList<>(candidates);
+        ordered.sort(byObjectId);
+        boolean hasMore = ordered.size() > request.pageSize();
+        List<StoredObjectMetadata> metadata = new ArrayList<>();
+        int count = Math.min(request.pageSize(), ordered.size());
+        for (int i = 0; i < count; i++) {
+            Path path = ordered.get(i);
+            StorageKey key = new StorageKey(request.tenantId(), objectId(tenantRoot, path));
+            metadata.add(metadata(key, path, Files.size(path), null, digest(path)));
+        }
+        String next = hasMore && count > 0
+                ? encodeCursor(objectId(tenantRoot, ordered.get(count - 1))) : null;
+        return new StorageInventoryPage(metadata, next);
+    }
+
+    @Override
     public boolean delete(StorageKey key) throws IOException {
         Path path = resolve(key);
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return false;
         verifyNoSymlinkComponents(path);
         return Files.deleteIfExists(path);
+    }
+
+    private String objectId(Path tenantRoot, Path path) {
+        return tenantRoot.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
+    }
+
+    private String decodeCursor(String token) throws IOException {
+        if (token == null) return "";
+        try {
+            return new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Invalid inventory continuation token", e);
+        }
+    }
+
+    private String encodeCursor(String objectId) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(objectId.getBytes(StandardCharsets.UTF_8));
     }
 
     private Path resolve(StorageKey key) throws IOException {
