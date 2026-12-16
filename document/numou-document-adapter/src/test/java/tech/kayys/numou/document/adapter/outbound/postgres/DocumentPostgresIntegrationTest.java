@@ -10,19 +10,17 @@ import org.flywaydb.core.Flyway;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 class DocumentPostgresIntegrationTest {
     @Container
     static final PostgreSQLContainer<?> POSTGRES =
@@ -103,7 +101,7 @@ class DocumentPostgresIntegrationTest {
             workerTwo.setAutoCommit(false);
             var jobId = selectClaimableJob(workerOne);
             assertNotNull(jobId);
-            assertFalse(selectClaimableJob(workerTwo) != null,
+            assertEquals(null, selectClaimableJob(workerTwo),
                     "a concurrent worker must skip the row locked by worker one");
 
             workerOne.commit();
