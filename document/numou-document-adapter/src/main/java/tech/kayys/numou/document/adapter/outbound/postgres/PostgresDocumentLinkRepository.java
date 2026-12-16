@@ -1,8 +1,7 @@
 package tech.kayys.numou.document.adapter.outbound.postgres;
 
-import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.pgclient.PgPool;
+import io.vertx.mutiny.sqlclient.Pool;
 import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -20,24 +19,28 @@ import java.util.UUID;
 public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
     private static final String INSERT_LEGACY = """
             INSERT INTO document_links
-                (id, tenant_id, document_id, document_version_id, aggregate_type, aggregate_id, relationship, linked_by, linked_at)
-            VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8)
-            ON CONFLICT (tenant_id, document_id, aggregate_type, aggregate_id, relationship)
+                (id, tenant_id, document_id, document_version_id, aggregate_type, aggregate_id,
+                 aggregate_revision, relationship, linked_by, linked_at)
+            VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT (tenant_id, document_id, aggregate_type, aggregate_id, relationship,
+                         (COALESCE(aggregate_revision, -1)))
                 WHERE document_version_id IS NULL
             DO NOTHING
             """;
 
     private static final String INSERT_VERSIONED = """
             INSERT INTO document_links
-                (id, tenant_id, document_id, document_version_id, aggregate_type, aggregate_id, relationship, linked_by, linked_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            ON CONFLICT (tenant_id, document_id, document_version_id, aggregate_type, aggregate_id, relationship)
+                (id, tenant_id, document_id, document_version_id, aggregate_type, aggregate_id,
+                 aggregate_revision, relationship, linked_by, linked_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            ON CONFLICT (tenant_id, document_id, document_version_id, aggregate_type, aggregate_id,
+                         relationship, (COALESCE(aggregate_revision, -1)))
                 WHERE document_version_id IS NOT NULL
             DO NOTHING
             """;
 
     @Inject
-    PgPool client;
+    Pool client;
 
     @Override
     public Uni<Void> save(String tenantId, DocumentLink link) {
@@ -50,17 +53,36 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
         var linkedAt = link.linkedAt().atOffset(ZoneOffset.UTC);
 
         if (link.documentVersionId() == null) {
+            Tuple parameters = Tuple.tuple()
+                    .addValue(linkUuid)
+                    .addValue(tenantUuid)
+                    .addValue(documentUuid)
+                    .addValue(aggregateType)
+                    .addValue(aggregateId)
+                    .addValue(link.aggregateRevision())
+                    .addValue(relationship)
+                    .addValue(link.linkedBy())
+                    .addValue(linkedAt);
             return client.preparedQuery(INSERT_LEGACY)
-                    .execute(Tuple.of(linkUuid, tenantUuid, documentUuid,
-                            aggregateType, aggregateId, relationship, link.linkedBy(), linkedAt))
+                    .execute(parameters)
                     .replaceWithVoid();
         }
 
         UUID versionUuid = PostgresDocumentRepository.parseUuid(
                 link.documentVersionId().value(), "documentVersionId");
+        Tuple parameters = Tuple.tuple()
+                .addValue(linkUuid)
+                .addValue(tenantUuid)
+                .addValue(documentUuid)
+                .addValue(versionUuid)
+                .addValue(aggregateType)
+                .addValue(aggregateId)
+                .addValue(link.aggregateRevision())
+                .addValue(relationship)
+                .addValue(link.linkedBy())
+                .addValue(linkedAt);
         return client.preparedQuery(INSERT_VERSIONED)
-                .execute(Tuple.of(linkUuid, tenantUuid, documentUuid, versionUuid,
-                        aggregateType, aggregateId, relationship, link.linkedBy(), linkedAt))
+                .execute(parameters)
                 .replaceWithVoid();
     }
 
@@ -71,7 +93,7 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
         String type = requireText(aggregateType, "aggregateType");
         String id = requireText(aggregateId, "aggregateId");
         return DocumentLinkEntity.<DocumentLinkEntity>find(
-                        "tenantId = ?1 and aggregateType = ?2 and aggregateId = ?3 order by linkedAt asc, id asc",
+                        "tenantId = ?1 and aggregateType = ?2 and aggregateId = ?3 order by aggregateRevision asc, linkedAt asc, id asc",
                         tenantUuid, type, id)
                 .list()
                 .map(rows -> rows.stream().map(PostgresDocumentLinkRepository::toDomain).toList());
@@ -84,6 +106,7 @@ public class PostgresDocumentLinkRepository implements DocumentLinkRepository {
                 entity.documentVersionId == null ? null : DocumentVersionId.of(entity.documentVersionId.toString()),
                 entity.aggregateType,
                 entity.aggregateId,
+                entity.aggregateRevision,
                 entity.relationship,
                 entity.linkedBy,
                 entity.linkedAt);

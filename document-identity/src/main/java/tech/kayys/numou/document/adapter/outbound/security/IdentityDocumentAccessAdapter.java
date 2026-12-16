@@ -6,6 +6,10 @@ import tech.kayys.numou.document.application.port.DocumentAccessPort;
 import tech.kayys.numou.identity.application.security.AuthorizationRequirement;
 import tech.kayys.numou.identity.application.service.AuthorizationService;
 
+/**
+ * Optional integration bridge. Authorization policy remains owned by Numou Identity;
+ * this adapter only translates the Document permission string into an Identity requirement.
+ */
 @ApplicationScoped
 public class IdentityDocumentAccessAdapter implements DocumentAccessPort {
     private final AuthorizationService authorization;

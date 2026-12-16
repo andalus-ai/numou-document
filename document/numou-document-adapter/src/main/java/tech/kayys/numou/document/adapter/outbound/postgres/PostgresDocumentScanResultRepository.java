@@ -9,12 +9,51 @@ import tech.kayys.numou.accounting.domain.document.DocumentId;
 import tech.kayys.numou.accounting.domain.document.DocumentVersionId;
 
 import java.util.Optional;
+import java.util.UUID;
 import tech.kayys.numou.document.application.port.DocumentScanResultRepository;
 
 @ApplicationScoped
 public class PostgresDocumentScanResultRepository implements DocumentScanResultRepository {
+    private static final String FENCED_SAVE_SQL = """
+            WITH owned_job AS (
+                SELECT id
+                FROM document_scan_jobs
+                WHERE id = :jobId
+                  AND tenant_id = :tenantId
+                  AND document_id = :documentId
+                  AND document_version_id = :versionId
+                  AND status = 'PROCESSING'
+                  AND lease_token = :leaseToken
+                  AND lease_until > clock_timestamp()
+                FOR UPDATE
+            )
+            INSERT INTO document_version_scan_results (
+                tenant_id, document_id, document_version_id, scan_status,
+                scanner, signature_version, failure_code, scanned_at, updated_at
+            )
+            SELECT :tenantId, :documentId, :versionId, :status,
+                   :scanner, :signatureVersion, :failureCode, :scannedAt, :scannedAt
+            FROM owned_job
+            ON CONFLICT (tenant_id, document_id, document_version_id)
+            DO UPDATE SET
+                scan_status = EXCLUDED.scan_status,
+                scanner = EXCLUDED.scanner,
+                signature_version = EXCLUDED.signature_version,
+                failure_code = EXCLUDED.failure_code,
+                scanned_at = EXCLUDED.scanned_at,
+                updated_at = EXCLUDED.updated_at
+            WHERE document_version_scan_results.scan_status NOT IN ('CLEAN', 'INFECTED')
+              AND (
+                  document_version_scan_results.scan_status = 'PENDING'
+                  OR (
+                      document_version_scan_results.scan_status = 'FAILED'
+                      AND document_version_scan_results.scanned_at < EXCLUDED.scanned_at
+                  )
+              )
+            """;
+
     @Override
-    public Uni<Boolean> record(String tenantId, DocumentScanResult result) {
+    public Uni<Boolean> save(String tenantId, DocumentScanResult result) {
         var tenantUuid = PostgresDocumentRepository.parseUuid(tenantId, "tenantId");
         var documentUuid = PostgresDocumentRepository.parseUuid(result.documentId().value(), "documentId");
         var versionUuid = PostgresDocumentRepository.parseUuid(result.versionId().value(), "documentVersionId");
@@ -39,6 +78,37 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
                             .chain(session -> session.persist(created))
                             .replaceWith(true);
                 });
+    }
+
+    /**
+     * The job row is locked and its unexpired lease token checked in the same
+     * SQL statement as the verdict write. An expired or reclaimed worker cannot
+     * persist CLEAN/INFECTED after a slow scanner call completes.
+     */
+    @Override
+    public Uni<Boolean> save(
+            String tenantId, DocumentScanResult result, UUID scanJobId, UUID leaseToken) {
+        if (scanJobId == null || leaseToken == null) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("scanJobId and leaseToken are required"));
+        }
+        var tenantUuid = PostgresDocumentRepository.parseUuid(tenantId, "tenantId");
+        var documentUuid = PostgresDocumentRepository.parseUuid(result.documentId().value(), "documentId");
+        var versionUuid = PostgresDocumentRepository.parseUuid(result.versionId().value(), "documentVersionId");
+
+        return Panache.getSession().chain(session -> session.createNativeQuery(FENCED_SAVE_SQL)
+                .setParameter("jobId", scanJobId)
+                .setParameter("tenantId", tenantUuid)
+                .setParameter("documentId", documentUuid)
+                .setParameter("versionId", versionUuid)
+                .setParameter("leaseToken", leaseToken)
+                .setParameter("status", result.status().name())
+                .setParameter("scanner", result.scanner())
+                .setParameter("signatureVersion", result.signatureVersion())
+                .setParameter("failureCode", result.failureCode())
+                .setParameter("scannedAt", result.scannedAt())
+                .executeUpdate()
+                .map(updated -> updated > 0));
     }
 
     @Override
@@ -70,7 +140,6 @@ public class PostgresDocumentScanResultRepository implements DocumentScanResultR
         if (current == DocumentScanStatus.PENDING) {
             return true;
         }
-        // FAILED is retryable, but stale/equal worker results cannot overwrite newer evidence.
         return existing.scannedAt != null && incoming.scannedAt().isAfter(existing.scannedAt);
     }
 

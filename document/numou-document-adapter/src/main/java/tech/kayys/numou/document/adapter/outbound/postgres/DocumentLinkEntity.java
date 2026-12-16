@@ -30,6 +30,9 @@ public class DocumentLinkEntity extends PanacheEntityBase {
     @Column(name = "aggregate_id", nullable = false)
     public String aggregateId;
 
+    @Column(name = "aggregate_revision")
+    public Long aggregateRevision;
+
     @Column(name = "relationship", nullable = false)
     public String relationship;
 

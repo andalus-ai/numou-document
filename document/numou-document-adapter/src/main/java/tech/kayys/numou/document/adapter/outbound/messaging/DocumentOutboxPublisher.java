@@ -1,7 +1,7 @@
 package tech.kayys.numou.document.adapter.outbound.messaging;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.reactive.messaging.MutinyEmitter;
@@ -35,7 +35,7 @@ public class DocumentOutboxPublisher {
             envelope.put("occurredAt", message.occurredAt().toString());
             envelope.set("payload", objectMapper.readTree(message.payload()));
             return emitter.send(objectMapper.writeValueAsString(envelope));
-        } catch (JsonProcessingException failure) {
+        } catch (JacksonException failure) {
             return Uni.createFrom().failure(new IllegalStateException(
                     "Could not serialize document outbox envelope " + message.eventId(), failure
             ));

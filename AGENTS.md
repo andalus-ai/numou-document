@@ -18,15 +18,28 @@
 ## Dependencies and layering
 - Domain depends only on Core/Foundation domain primitives and JDK types.
 - Application depends on Document domain, Foundation application contracts, and ports.
-- Adapters implement ports and may depend on Quarkus, persistence, messaging, storage SDKs, and published Identity contracts.
+- Adapters implement ports and may depend on Quarkus, persistence, messaging, and storage SDKs. Keep cross-capability integrations in optional bridge modules when their artifacts are independently released.
+- The core Document adapter must not depend on the Identity adapter artifact. The optional `document-identity/` bridge may depend on the published Identity adapter and must delegate authorization to Identity's public `AuthorizationService` contract.
+- When no access-control bridge is installed, the default Document access adapter must deny requests. Never use an allow-all fallback or embed local authorization policy.
 - Cross-repository consumers use published public artifacts, never private packages or shared database tables.
 - Do not introduce a second Money, tenant, identity, or authorization model.
 - Keep the domain package capability-neutral. Package moves require a coordinated public API migration and consumer update.
 
+## Quarkus platform policy
+- The Quarkus adapter and optional Quarkus-dependent bridge must use the same pinned Quarkus platform BOM and Maven plugin version.
+- Current platform baseline: Quarkus 4.0.2, with Java 21 as the minimum CI/runtime baseline.
+- Upgrade Quarkus only through a coordinated platform BOM, Maven plugin, extension, and migration review; do not mix Quarkus 3 and 4 artifacts in one application.
+- Quarkus 4 uses Vert.x 5 and Jackson 3. Review direct Vert.x/Mutiny SQL client calls, Jackson imports/configuration, and Hibernate Reactive/Panache changes when upgrading.
+- Keep the stable domain and application modules free of Quarkus dependencies.
+
+## Database migrations
+- Every Flyway migration version must be unique within each application migration location. Never add a second file with an existing `V<n>` prefix.
+- Once a migration version has shipped to an environment, do not rename or edit it; add a forward-only migration instead. Resolve duplicate versions before the first deployment by preserving the earlier migration and assigning the later change the next unused version.
+
 ## Verification
 - Run the domain/application reactor and storage reactor commands in the root README.
+- Run the Quarkus adapter reactor on JDK 21; the optional Identity bridge is verified separately when its published Identity adapter dependency is available.
 - Add tests for tenant isolation, immutable versioning, scan-state transitions, idempotency, outbox retry, and storage failure modes.
-- Report adapter verification separately while the Identity artifact is unavailable.
 - Never claim tests passed unless the relevant workflow completed successfully.
 
 ## Pull requests
