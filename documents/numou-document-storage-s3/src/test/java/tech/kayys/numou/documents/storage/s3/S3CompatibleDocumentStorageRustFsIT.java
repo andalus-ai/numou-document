@@ -13,6 +13,7 @@ import software.amazon.awssdk.services.s3.model.BucketAlreadyExistsException;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import tech.kayys.numou.documents.storage.spi.StorageKey;
+import tech.kayys.numou.documents.storage.spi.StorageInventoryRequest;
 import tech.kayys.numou.documents.storage.spi.StoredObjectMetadata;
 
 import java.io.ByteArrayInputStream;
@@ -82,6 +83,34 @@ class S3CompatibleDocumentStorageRustFsIT {
         assertTrue(storage.delete(tenantA));
         assertTrue(storage.head(tenantA).isEmpty());
         assertTrue(storage.head(tenantB).isEmpty());
+    }
+
+    @Test
+    void inventoriesTenantPrefixAcrossPagesWithoutCrossTenantObjects() throws Exception {
+        String prefix = "inventory/" + UUID.randomUUID() + "/";
+        java.util.List<StorageKey> keys = java.util.List.of(
+                new StorageKey("inventory-tenant", prefix + "a.txt"),
+                new StorageKey("inventory-tenant", prefix + "b.txt"),
+                new StorageKey("inventory-tenant", prefix + "c.txt"),
+                new StorageKey("other-tenant", prefix + "hidden.txt"));
+        for (StorageKey key : keys) {
+            byte[] bytes = key.objectId().getBytes(StandardCharsets.UTF_8);
+            String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            storage.put(key, new ByteArrayInputStream(bytes), bytes.length, "text/plain", sha);
+        }
+
+        var first = storage.inventory(new StorageInventoryRequest("inventory-tenant", prefix, 2, null));
+        assertEquals(2, first.objects().size());
+        assertTrue(first.hasMore());
+        assertTrue(first.objects().stream().allMatch(item -> item.key().tenantId().equals("inventory-tenant")));
+
+        var second = storage.inventory(new StorageInventoryRequest(
+                "inventory-tenant", prefix, 2, first.nextContinuationToken()));
+        assertEquals(1, second.objects().size());
+        assertFalse(second.hasMore());
+        assertTrue(second.objects().stream().allMatch(item -> item.key().tenantId().equals("inventory-tenant")));
+
+        for (StorageKey key : keys) storage.delete(key);
     }
 
     @Test
