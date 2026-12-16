@@ -22,6 +22,8 @@ import tech.kayys.numou.documents.storage.spi.StoredObjectMetadata;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -105,7 +107,7 @@ public final class S3CompatibleDocumentStorage implements DocumentStorage {
                     .prefix(prefix)
                     .maxKeys(request.pageSize());
             if (request.continuationToken() != null) {
-                listRequest.continuationToken(request.continuationToken());
+                listRequest.continuationToken(decodeCursor(request, request.continuationToken()));
             }
             ListObjectsV2Response response = client.listObjectsV2(listRequest.build());
             List<StoredObjectMetadata> objects = new ArrayList<>();
@@ -119,7 +121,7 @@ public final class S3CompatibleDocumentStorage implements DocumentStorage {
                 head(key).ifPresent(objects::add);
             }
             String next = Boolean.TRUE.equals(response.isTruncated())
-                    ? response.nextContinuationToken() : null;
+                    ? encodeCursor(request, response.nextContinuationToken()) : null;
             if (Boolean.TRUE.equals(response.isTruncated()) && (next == null || next.isBlank())) {
                 throw new IOException("Storage provider marked inventory truncated without a continuation token");
             }
@@ -145,6 +147,28 @@ public final class S3CompatibleDocumentStorage implements DocumentStorage {
     @Override
     public void close() {
         client.close();
+    }
+
+    private String decodeCursor(StorageInventoryRequest request, String token) throws IOException {
+        try {
+            String decoded = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
+            String[] parts = decoded.split("\\u0000", -1);
+            if (parts.length != 3 || !parts[0].equals(request.tenantId())
+                    || !parts[1].equals(request.objectIdPrefix()) || parts[2].isEmpty()) {
+                throw new IOException("Inventory continuation token does not match this tenant namespace");
+            }
+            return parts[2];
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Invalid inventory continuation token", e);
+        }
+    }
+
+    private String encodeCursor(StorageInventoryRequest request, String providerToken) throws IOException {
+        if (providerToken == null || providerToken.isBlank()) {
+            throw new IOException("Storage provider returned an empty continuation token");
+        }
+        String value = request.tenantId() + "\\u0000" + request.objectIdPrefix() + "\\u0000" + providerToken;
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8));
     }
 
     private String physicalKey(StorageKey key) {
