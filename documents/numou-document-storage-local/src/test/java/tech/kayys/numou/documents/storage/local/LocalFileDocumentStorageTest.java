@@ -78,6 +78,13 @@ class LocalFileDocumentStorageTest {
     }
 
     @Test
+    void rejectsMalformedInventoryContinuationToken() throws Exception {
+        LocalFileDocumentStorage storage = new LocalFileDocumentStorage(tempDir.resolve("docs"));
+        assertThrows(IOException.class, () -> storage.inventory(new StorageInventoryRequest(
+                "tenant-a", "folder/", 2, "not.a.valid.token")));
+    }
+
+    @Test
     void rejectsInvalidInventoryPageSize() {
         assertThrows(IllegalArgumentException.class,
                 () -> new StorageInventoryRequest("tenant-a", "", 0, null));
