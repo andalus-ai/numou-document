@@ -8,16 +8,23 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import tech.kayys.numou.documents.storage.spi.DocumentStorage;
+import tech.kayys.numou.documents.storage.spi.StorageInventoryPage;
+import tech.kayys.numou.documents.storage.spi.StorageInventoryRequest;
 import tech.kayys.numou.documents.storage.spi.StorageKey;
 import tech.kayys.numou.documents.storage.spi.StoredObjectMetadata;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -84,6 +91,41 @@ public final class S3CompatibleDocumentStorage implements DocumentStorage {
         } catch (S3Exception e) {
             if (e.statusCode() == 404) return Optional.empty();
             throw new IOException("S3-compatible storage metadata lookup failed", e);
+        }
+    }
+
+    @Override
+    public StorageInventoryPage inventory(StorageInventoryRequest request) throws IOException {
+        if (request == null) throw new IllegalArgumentException("request is required");
+        String tenantPrefix = request.tenantId() + "/";
+        String prefix = tenantPrefix + request.objectIdPrefix();
+        try {
+            ListObjectsV2Request.Builder listRequest = ListObjectsV2Request.builder()
+                    .bucket(bucket)
+                    .prefix(prefix)
+                    .maxKeys(request.pageSize());
+            if (request.continuationToken() != null) {
+                listRequest.continuationToken(request.continuationToken());
+            }
+            ListObjectsV2Response response = client.listObjectsV2(listRequest.build());
+            List<StoredObjectMetadata> objects = new ArrayList<>();
+            for (S3Object object : response.contents()) {
+                String physicalKey = object.key();
+                if (physicalKey == null || !physicalKey.startsWith(tenantPrefix)
+                        || physicalKey.endsWith("/")) continue;
+                String objectId = physicalKey.substring(tenantPrefix.length());
+                StorageKey key = new StorageKey(request.tenantId(), objectId);
+                // HEAD supplies the allowlisted immutable metadata, including the stored SHA-256.
+                head(key).ifPresent(objects::add);
+            }
+            String next = Boolean.TRUE.equals(response.isTruncated())
+                    ? response.nextContinuationToken() : null;
+            if (Boolean.TRUE.equals(response.isTruncated()) && (next == null || next.isBlank())) {
+                throw new IOException("Storage provider marked inventory truncated without a continuation token");
+            }
+            return new StorageInventoryPage(objects, next);
+        } catch (S3Exception e) {
+            throw new IOException("S3-compatible storage inventory failed", e);
         }
     }
 
