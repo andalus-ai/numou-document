@@ -55,6 +55,12 @@ try (DocumentStorage storage = DocumentStorageProviderFactory.create(settings)) 
 }
 ```
 
+## Tenant-scoped inventory
+
+`DocumentStorage.inventory(StorageInventoryRequest)` returns a bounded page of provider-neutral object metadata for exactly one tenant and optional object-ID prefix. The continuation token is opaque and bound to the tenant/prefix pair; callers must persist and replay it unchanged. S3-compatible storage uses provider pagination and retrieves the allowlisted object metadata for each listed key. The local adapter is intended for development/tests and bounds page memory, but traverses the tenant tree to produce deterministic lexical pages.
+
+Inventory is a discovery/verification primitive, not authorization. The caller must establish trusted tenant context and authorize the operation before invoking the SPI. A page is an observation, not a transactional snapshot: objects can change between pages, and callers must tolerate eventual consistency and repeat observations before making lifecycle decisions.
+
 ## Production requirements and current limits
 
 - Use HTTPS for external endpoints in production. Do not expose RustFS directly to the public internet without TLS and an appropriate network/security boundary.
