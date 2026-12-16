@@ -25,7 +25,7 @@ mvn -B -ntp -f documents/pom.xml install
 mvn -B -ntp -f document/pom.xml -pl numou-document-adapter -am verify
 ```
 
-The first command verifies the Document domain and application contracts. The second verifies the storage SPI and local/S3 provider modules. The install command publishes those storage artifacts to the local Maven repository for the Quarkus adapter reactor. The final command compiles and tests the adapter together with its Document domain/application prerequisites on Quarkus 4.
+The first command verifies the Document domain and application contracts. The second verifies the storage SPI and local/S3 provider modules. The install command publishes those storage artifacts to the local Maven repository for the Quarkus adapter reactor. The final command compiles and tests the adapter together with its Document domain/application prerequisites on Quarkus 4. The adapter verification also runs PostgreSQL integration tests through Testcontainers; Docker must be available. These tests apply all Flyway migrations to a fresh PostgreSQL 16 database and exercise version-triggered scan enqueueing, tenant foreign-key isolation, concurrent `SKIP LOCKED` claims, and lease-fenced verdict writes.
 
 The optional Identity bridge lives in `document-identity/`. After installing the Document adapter and publishing/installing `tech.kayys.numou:numou-identity-adapter:0.1.0-SNAPSHOT`, build it with:
 

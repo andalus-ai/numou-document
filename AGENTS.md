@@ -41,6 +41,7 @@
 - Run the domain/application reactor and storage reactor commands in the root README.
 - Run the Quarkus adapter reactor on JDK 21; the optional Identity bridge is verified separately when its published Identity adapter dependency is available.
 - Add tests for tenant isolation, immutable versioning, scan-state transitions, idempotency, outbox retry, and storage failure modes.
+- PostgreSQL adapter integration tests must run against a real PostgreSQL instance through Testcontainers; cover Flyway from an empty database, version-triggered scan enqueueing, tenant-scoped foreign keys, `FOR UPDATE SKIP LOCKED`, and lease-fenced verdict persistence. Keep these tests in the normal Maven `verify` lifecycle and do not silently skip them in CI.
 - Never claim tests passed unless the relevant workflow completed successfully.
 
 ## Pull requests
