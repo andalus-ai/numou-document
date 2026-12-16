@@ -161,12 +161,14 @@ public final class S3CompatibleDocumentStorage implements DocumentStorage {
     private String decodeCursor(StorageInventoryRequest request, String token) throws IOException {
         try {
             String decoded = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
-            String[] parts = decoded.split("\\u0000", -1);
-            if (parts.length != 3 || !parts[0].equals(request.tenantId())
-                    || !parts[1].equals(request.objectIdPrefix()) || parts[2].isEmpty()) {
+            String[] parts = decoded.split("\\.", -1);
+            if (parts.length != 3 || !decodePart(parts[0]).equals(request.tenantId())
+                    || !decodePart(parts[1]).equals(request.objectIdPrefix())) {
                 throw new IOException("Inventory continuation token does not match this tenant namespace");
             }
-            return parts[2];
+            String cursor = decodePart(parts[2]);
+            if (cursor.isEmpty()) throw new IOException("Inventory continuation token is empty");
+            return cursor;
         } catch (IllegalArgumentException e) {
             throw new IOException("Invalid inventory continuation token", e);
         }
@@ -176,8 +178,8 @@ public final class S3CompatibleDocumentStorage implements DocumentStorage {
         if (providerToken == null || providerToken.isBlank()) {
             throw new IOException("Storage provider returned an empty continuation token");
         }
-        String value = request.tenantId() + "\\u0000" + request.objectIdPrefix() + "\\u0000" + providerToken;
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8));
+        return encodePart(request.tenantId()) + "." + encodePart(request.objectIdPrefix())
+                + "." + encodePart(providerToken);
     }
 
     private String physicalKey(StorageKey key) {
