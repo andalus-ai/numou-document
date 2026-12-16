@@ -165,6 +165,15 @@ public final class LocalFileDocumentStorage implements DocumentStorage {
         return tenantRoot.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
     }
 
+    private String encodePart(String value) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String decodePart(String value) {
+        return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+    }
+
     private String decodeCursor(StorageInventoryRequest request, String token) throws IOException {
         if (token == null) return "";
         try {
