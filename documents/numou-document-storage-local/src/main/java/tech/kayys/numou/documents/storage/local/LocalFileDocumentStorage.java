@@ -121,7 +121,7 @@ public final class LocalFileDocumentStorage implements DocumentStorage {
             throw new IOException("Tenant storage namespace is not a directory");
         }
 
-        String after = decodeCursor(request.continuationToken());
+        String after = decodeCursor(request, request.continuationToken());
         Comparator<Path> byObjectId = Comparator.comparing(path -> objectId(tenantRoot, path));
         PriorityQueue<Path> candidates = new PriorityQueue<>(request.pageSize() + 1, byObjectId.reversed());
         try (Stream<Path> paths = Files.walk(tenantRoot)) {
@@ -149,7 +149,7 @@ public final class LocalFileDocumentStorage implements DocumentStorage {
             metadata.add(metadata(key, path, Files.size(path), null, digest(path)));
         }
         String next = hasMore && count > 0
-                ? encodeCursor(objectId(tenantRoot, ordered.get(count - 1))) : null;
+                ? encodeCursor(request, objectId(tenantRoot, ordered.get(count - 1))) : null;
         return new StorageInventoryPage(metadata, next);
     }
 
@@ -165,18 +165,24 @@ public final class LocalFileDocumentStorage implements DocumentStorage {
         return tenantRoot.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
     }
 
-    private String decodeCursor(String token) throws IOException {
+    private String decodeCursor(StorageInventoryRequest request, String token) throws IOException {
         if (token == null) return "";
         try {
-            return new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
+            String decoded = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
+            String[] parts = decoded.split("\\u0000", -1);
+            if (parts.length != 3 || !parts[0].equals(request.tenantId())
+                    || !parts[1].equals(request.objectIdPrefix()) || parts[2].isEmpty()) {
+                throw new IOException("Inventory continuation token does not match this tenant namespace");
+            }
+            return parts[2];
         } catch (IllegalArgumentException e) {
             throw new IOException("Invalid inventory continuation token", e);
         }
     }
 
-    private String encodeCursor(String objectId) {
-        return Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(objectId.getBytes(StandardCharsets.UTF_8));
+    private String encodeCursor(StorageInventoryRequest request, String objectId) {
+        String value = request.tenantId() + "\\u0000" + request.objectIdPrefix() + "\\u0000" + objectId;
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8));
     }
 
     private Path resolve(StorageKey key) throws IOException {
