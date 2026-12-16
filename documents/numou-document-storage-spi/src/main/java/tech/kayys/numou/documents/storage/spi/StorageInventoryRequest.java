@@ -1,7 +1,5 @@
 package tech.kayys.numou.documents.storage.spi;
 
-import java.util.Objects;
-
 /**
  * Bounded inventory request for one tenant namespace. Continuation tokens are
  * opaque and must only be reused with the same tenant and prefix.
