@@ -177,8 +177,7 @@ public final class LocalFileDocumentStorage implements DocumentStorage {
     private String decodeCursor(StorageInventoryRequest request, String token) throws IOException {
         if (token == null) return "";
         try {
-            String decoded = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
-            String[] parts = decoded.split("\\.", -1);
+            String[] parts = token.split("\\.", -1);
             if (parts.length != 3 || !decodePart(parts[0]).equals(request.tenantId())
                     || !decodePart(parts[1]).equals(request.objectIdPrefix())) {
                 throw new IOException("Inventory continuation token does not match this tenant namespace");
