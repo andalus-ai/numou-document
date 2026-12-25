@@ -46,3 +46,9 @@
 
 ## Pull requests
 Describe ownership, API/event/schema compatibility, tenant/security impact, migration behavior, tests, and unresolved external dependencies. Do not merge PRs or make destructive changes without explicit authorization.
+
+
+## Architecture references
+- Read [docs/ARCHITECTURE-OWNERSHIP.md](docs/ARCHITECTURE-OWNERSHIP.md) before changing ownership, dependencies, or public contracts.
+- Follow [docs/IMPLEMENTATION-ROADMAP.md](docs/IMPLEMENTATION-ROADMAP.md) for phase sequencing and verification gates.
+- Treat architecture documentation as intended policy, not proof that implementation or CI currently satisfies it; inspect source and tests before making claims.
