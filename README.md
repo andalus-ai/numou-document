@@ -56,3 +56,10 @@ The bridge uses the same Quarkus 4.0.2 platform as the core adapter and delegate
 The application layer exposes `DownloadDocumentHandler` as the only supported path for issuing a download capability. It requires tenant-scoped `document:download` authorization, resolves the document and immutable version from the tenant repository, and then requires a persisted `CLEAN` verdict for the exact tenant/document/version tuple before asking storage for a short-lived download URL. Archived and deleted documents are not downloadable. The raw storage key is never returned to the caller.
 
 The scan-result lookup and storage download operations have fail-closed default implementations. A provider must explicitly implement both before downloads can succeed; a missing implementation, absent verdict, `PENDING`, `FAILED`, `INFECTED`, or mismatched verdict cannot issue a URL. Signed download URLs expire after five minutes. Provider adapters must enforce tenant-scoped key resolution and honor the requested expiry.
+
+
+## Architecture and implementation governance
+
+- [Architecture ownership and invariants](docs/ARCHITECTURE-OWNERSHIP.md) defines capability ownership, dependency rules, and security invariants.
+- [Implementation roadmap](docs/IMPLEMENTATION-ROADMAP.md) defines the incremental delivery phases and verification gates.
+- Before changing production behavior, verify the implementation against these documents and record source-backed findings; README claims are not a substitute for tests.
